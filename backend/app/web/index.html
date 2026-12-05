@@ -338,6 +338,15 @@
     border-bottom: 1px solid var(--line);
   }
   .sheet-body { padding: 16px 18px 20px; }
+  .sheet-body textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font: 14px/1.7 var(--font);
+    resize: vertical;
+  }
   .ghost { border-color: transparent; background: transparent; color: var(--muted); }
   .quote-summary {
     margin: 12px 0;
@@ -481,6 +490,42 @@
         </div>
         <p class="muted small" id="llm-status" style="margin:8px 0 0"></p>
       </section>
+
+      <section>
+        <h2>邮箱</h2>
+        <label class="field">
+          <span>邮箱类型</span>
+          <select id="mail-provider">
+            <option value="qq">QQ 邮箱</option>
+            <option value="163">163 邮箱</option>
+            <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook（需 OAuth2，暂未接入）</option>
+            <option value="custom">自定义</option>
+          </select>
+        </label>
+        <label class="field"><span>邮箱地址</span><input id="mail-email" placeholder="you@qq.com" maxlength="200" /></label>
+        <label class="field"><span>授权码 / 应用专用密码</span><input id="mail-password" type="password" placeholder="留空表示不修改" maxlength="200" /></label>
+        <label class="field"><span>IMAP</span>
+          <div class="row">
+            <input id="mail-imap" placeholder="imap.qq.com" />
+            <input id="mail-imap-port" type="number" style="width:84px" />
+          </div>
+        </label>
+        <label class="field"><span>SMTP</span>
+          <div class="row">
+            <input id="mail-smtp" placeholder="smtp.qq.com" />
+            <input id="mail-smtp-port" type="number" style="width:84px" />
+          </div>
+        </label>
+        <label class="field"><span>只收这些发件人（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
+        <label class="field"><span>关键词（逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
+        <div class="row">
+          <button type="button" id="mail-save">保存</button>
+          <button type="button" id="mail-test">测试</button>
+          <button type="button" id="mail-sync">收信</button>
+        </div>
+        <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
+      </section>
     </aside>
 
     <main class="main">
@@ -500,6 +545,7 @@
           <button type="button" id="quote-btn">报价</button>
           <button type="button" id="check-btn">交稿检查</button>
           <button type="button" id="payment-btn">收款</button>
+          <button type="button" id="reply-btn">回信</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
@@ -601,12 +647,34 @@
     </div>
   </div>
 
+  <div class="sheet" id="reply-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong id="reply-title">回信</strong>
+        <button type="button" class="ghost" id="reply-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field"><span>主题（留空自动加 Re:）</span><input id="reply-subject" maxlength="300" /></label>
+        <label class="field"><span>正文</span><textarea id="reply-body" rows="6"></textarea></label>
+        <label class="field"><span><input type="checkbox" id="reply-attach" checked style="width:auto" /> 附上导出的译文</span></label>
+        <div class="row"><button type="button" class="primary" id="reply-send">发送</button></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
   <script>
     const studio = window.__STUDIO__;
     const UNIT_NAMES = { per_1k_words: "千字", per_word: "词", per_page: "页", flat: "整单" };
+    const MAIL_PRESETS = {
+      qq: { imap_host: "imap.qq.com", imap_port: 993, smtp_host: "smtp.qq.com", smtp_port: 465 },
+      "163": { imap_host: "imap.163.com", imap_port: 993, smtp_host: "smtp.163.com", smtp_port: 465 },
+      gmail: { imap_host: "imap.gmail.com", imap_port: 993, smtp_host: "smtp.gmail.com", smtp_port: 465 },
+      outlook: { imap_host: "outlook.office365.com", imap_port: 993, smtp_host: "smtp-mail.outlook.com", smtp_port: 587 },
+      custom: {},
+    };
     const ISSUE_LABELS = {
       untranslated: "未译",
       same_as_source: "疑漏译",
@@ -713,6 +781,120 @@
       );
       const preferred = state.pricingRules.find((rule) => rule.is_default) || state.pricingRules[0];
       if (preferred) $("quote-rule").value = preferred.id;
+
+      const mail = await api("/api/mail/account");
+      if (mail.configured) {
+        $("mail-provider").value = mail.provider || "custom";
+        $("mail-email").value = mail.email || "";
+        $("mail-imap").value = mail.imap_host || "";
+        $("mail-imap-port").value = mail.imap_port ?? 993;
+        $("mail-smtp").value = mail.smtp_host || "";
+        $("mail-smtp-port").value = mail.smtp_port ?? 465;
+        $("mail-allow").value = mail.allow_senders || "";
+        $("mail-keywords").value = mail.keywords || "";
+        $("mail-password").placeholder = mail.has_password ? "已保存，留空不改" : "邮箱设置里生成的授权码";
+      } else {
+        applyMailPreset("qq");
+      }
+    }
+
+    function applyMailPreset(provider) {
+      const preset = MAIL_PRESETS[provider] || {};
+      if (!preset.imap_host) return;
+      $("mail-imap").value = preset.imap_host;
+      $("mail-imap-port").value = preset.imap_port;
+      $("mail-smtp").value = preset.smtp_host;
+      $("mail-smtp-port").value = preset.smtp_port;
+    }
+
+    async function saveMail() {
+      const payload = {
+        email: $("mail-email").value.trim(),
+        provider: $("mail-provider").value,
+        imap_host: $("mail-imap").value.trim(),
+        imap_port: Number($("mail-imap-port").value) || 993,
+        smtp_host: $("mail-smtp").value.trim(),
+        smtp_port: Number($("mail-smtp-port").value) || 465,
+        allow_senders: $("mail-allow").value.trim(),
+        keywords: $("mail-keywords").value.trim(),
+        password: $("mail-password").value ? $("mail-password").value.trim() : null,
+      };
+      if (!payload.email) {
+        toast("先填邮箱地址", "warn");
+        return;
+      }
+      try {
+        const data = await api("/api/mail/account", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        $("mail-password").value = "";
+        $("mail-password").placeholder = data.has_password
+          ? "已保存，留空不改"
+          : "邮箱设置里生成的授权码";
+        $("mail-status").textContent = "已保存";
+        toast("邮箱已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function testMail() {
+      $("mail-status").textContent = "测试中…";
+      try {
+        const data = await api("/api/mail/test", { method: "POST" });
+        $("mail-status").textContent = data.message;
+        toast(data.ok ? "连接正常" : data.message, data.ok ? "ok" : "error");
+      } catch (error) {
+        $("mail-status").textContent = error.message;
+      }
+    }
+
+    async function syncMail() {
+      $("mail-status").textContent = "收信中…";
+      try {
+        const data = await api("/api/mail/sync", { method: "POST" });
+        $("mail-status").textContent =
+          `收到 ${data.fetched} 封：新建 ${data.created} 个任务，忽略 ${data.ignored} 封，重复 ${data.skipped} 封`;
+        toast(`新建 ${data.created} 个任务`, "ok");
+        await loadJobs();
+      } catch (error) {
+        $("mail-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    function openReply() {
+      if (!state.job) return;
+      $("reply-sheet").hidden = false;
+      $("reply-title").textContent = `回信：${state.job.title}`;
+      $("reply-subject").value = "";
+      $("reply-body").value = "";
+      $("reply-attach").checked = true;
+    }
+
+    async function sendReply() {
+      if (!state.job) return;
+      const body = $("reply-body").value.trim();
+      if (!body) {
+        toast("正文不能为空", "warn");
+        return;
+      }
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/reply`, {
+          method: "POST",
+          body: JSON.stringify({
+            body,
+            subject: $("reply-subject").value.trim() || null,
+            attach_output: $("reply-attach").checked,
+          }),
+        });
+        const extra = data.attachments.length ? `，附 ${data.attachments.length} 个文件` : "";
+        toast(`已发送给 ${data.to}${extra}`, "ok");
+        $("reply-sheet").hidden = true;
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     function updateRuleDesc() {
@@ -1641,6 +1823,15 @@
         $("ledger-sheet").hidden = true;
       });
       $("ledger-back").addEventListener("click", () => openLedger());
+      $("mail-provider").addEventListener("change", () => applyMailPreset($("mail-provider").value));
+      $("mail-save").addEventListener("click", () => saveMail());
+      $("mail-test").addEventListener("click", () => testMail());
+      $("mail-sync").addEventListener("click", () => syncMail());
+      $("reply-btn").addEventListener("click", () => openReply());
+      $("reply-close").addEventListener("click", () => {
+        $("reply-sheet").hidden = true;
+      });
+      $("reply-send").addEventListener("click", () => sendReply());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);

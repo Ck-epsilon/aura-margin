@@ -9,11 +9,13 @@ from app.api import documents as documents_api
 from app.api import health as health_api
 from app.api import jobs as jobs_api
 from app.api import ledger as ledger_api
+from app.api import mail as mail_api
 from app.api import pricing as pricing_api
 from app.api import settings as settings_api
 from app.api import translate as translate_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
 from app.llm.service import build_gateway
+from app.mail.transport import ImapSmtpTransport
 from app.security import LocalGuard
 from app.store.db import Database
 from app.store.secrets import Secrets
@@ -39,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = database
     app.state.secrets = Secrets(settings.root / "secrets" / "credentials.json")
     app.state.llm_factory = lambda: build_gateway(database, app.state.secrets)
+    app.state.mail_transport_factory = lambda account: ImapSmtpTransport(
+        account, app.state.secrets.get(f"mail_password:{account['id']}")
+    )
 
     app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
     for module in (
@@ -51,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         translate_api,
         assets_api,
         ledger_api,
+        mail_api,
     ):
         app.include_router(module.router, prefix="/api")
 

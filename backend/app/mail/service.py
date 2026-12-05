@@ -1,0 +1,103 @@
+"""收信建单。过滤规则与建单逻辑在这里，transport 只负责取字节。"""
+
+from __future__ import annotations
+
+from app.core.clients import ensure_client
+from app.core.ingest import IngestError, ingest_docx
+from app.core.util import new_id, now_iso
+from app.mail.parse import ParsedMessage, parse_message
+from app.store.db import Database
+
+
+def passes_filter(account: dict, parsed: ParsedMessage) -> tuple[bool, str]:
+    allow = [
+        item.strip().lower()
+        for item in (account.get("allow_senders") or "").split(",")
+        if item.strip()
+    ]
+    if allow and parsed.sender_email not in allow:
+        return False, "发件人不在白名单"
+
+    keywords = [
+        item.strip().lower()
+        for item in (account.get("keywords") or "").split(",")
+        if item.strip()
+    ]
+    if keywords:
+        haystack = f"{parsed.subject}\n{parsed.body}".lower()
+        if not any(keyword in haystack for keyword in keywords):
+            return False, "没命中关键词"
+    return True, ""
+
+
+def create_job_from_message(db: Database, settings, parsed: ParsedMessage) -> str:
+    job_id = new_id("job")
+    title = (parsed.clean_subject or "(无主题)")[:200]
+    client_name = parsed.sender_name or parsed.sender_email
+    client_id = ensure_client(db, client_name)
+    now = now_iso()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO jobs (id, title, client_name, client_id, status, source_lang, target_lang,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, 'NEW_INQUIRY', 'en', 'zh', ?, ?)",
+            (job_id, title, client_name, client_id, now, now),
+        )
+    for attachment in parsed.attachments:
+        if not attachment.filename.lower().endswith(".docx"):
+            continue
+        try:
+            ingest_docx(db, settings, job_id, attachment.filename, attachment.data)
+        except IngestError:
+            continue
+    return job_id
+
+
+def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20) -> dict:
+    messages = transport.fetch_recent(limit=limit)
+    created = 0
+    ignored = 0
+    skipped = 0
+
+    for uid, raw in messages:
+        parsed = parse_message(raw)
+        if not parsed.message_id:
+            parsed.message_id = f"uid:{uid}"
+
+        with db.session() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM mail_messages WHERE account_id = ? AND message_id = ?",
+                (account["id"], parsed.message_id),
+            ).fetchone()
+        if exists:
+            skipped += 1
+            continue
+
+        accepted, reason = passes_filter(account, parsed)
+        job_id = None
+        if accepted:
+            job_id = create_job_from_message(db, settings, parsed)
+            created += 1
+        else:
+            ignored += 1
+
+        with db.session() as conn:
+            conn.execute(
+                "INSERT INTO mail_messages (id, account_id, message_id, uid, sender, subject,"
+                " received_at, status, job_id, reason, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    new_id("msg"),
+                    account["id"],
+                    parsed.message_id,
+                    uid,
+                    parsed.sender_email,
+                    parsed.subject[:300],
+                    parsed.received_at,
+                    "job_created" if accepted else "ignored",
+                    job_id,
+                    reason,
+                    now_iso(),
+                ),
+            )
+
+    return {"fetched": len(messages), "created": created, "ignored": ignored, "skipped": skipped}

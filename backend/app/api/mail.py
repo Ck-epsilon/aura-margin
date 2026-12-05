@@ -1,0 +1,219 @@
+"""邮箱账户、收信、回信。"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from app.core.util import new_id, now_iso
+from app.mail.service import sync_inbox
+from app.mail.transport import MailError, build_reply
+from app.store.db import Database
+from app.store.secrets import Secrets
+
+router = APIRouter()
+
+
+class AccountUpdate(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    provider: str = Field(default="custom", max_length=20)
+    auth_kind: str = Field(default="password", max_length=20)
+    imap_host: str = Field(default="", max_length=200)
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    smtp_host: str = Field(default="", max_length=200)
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    username: str = Field(default="", max_length=200)
+    folder: str = Field(default="INBOX", max_length=100)
+    allow_senders: str = Field(default="", max_length=1000)
+    keywords: str = Field(default="", max_length=1000)
+    password: str | None = Field(default=None, max_length=200)
+
+
+class ReplyRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=20000)
+    subject: str | None = Field(default=None, max_length=300)
+    attach_output: bool = True
+
+
+def _secret_key(account_id: str) -> str:
+    return f"mail_password:{account_id}"
+
+
+def _account(db: Database) -> dict | None:
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM mail_accounts ORDER BY created_at LIMIT 1").fetchone()
+    return dict(row) if row else None
+
+
+def _view(account: dict | None, secrets: Secrets) -> dict:
+    if account is None:
+        return {"configured": False}
+    return {
+        "configured": True,
+        "id": account["id"],
+        "email": account["email"],
+        "provider": account["provider"],
+        "auth_kind": account["auth_kind"],
+        "imap_host": account["imap_host"],
+        "imap_port": account["imap_port"],
+        "smtp_host": account["smtp_host"],
+        "smtp_port": account["smtp_port"],
+        "username": account["username"],
+        "folder": account["folder"],
+        "allow_senders": account["allow_senders"],
+        "keywords": account["keywords"],
+        "has_password": bool(secrets.get(_secret_key(account["id"]))),
+    }
+
+
+@router.get("/mail/account")
+def get_account(request: Request) -> dict:
+    db: Database = request.app.state.db
+    return _view(_account(db), request.app.state.secrets)
+
+
+@router.put("/mail/account")
+def save_account(payload: AccountUpdate, request: Request) -> dict:
+    db: Database = request.app.state.db
+    secrets: Secrets = request.app.state.secrets
+    existing = _account(db)
+    account_id = existing["id"] if existing else new_id("mail")
+    now = now_iso()
+    with db.session() as conn:
+        if existing:
+            conn.execute(
+                "UPDATE mail_accounts SET email = ?, provider = ?, auth_kind = ?, imap_host = ?,"
+                " imap_port = ?, smtp_host = ?, smtp_port = ?, username = ?, folder = ?,"
+                " allow_senders = ?, keywords = ?, updated_at = ? WHERE id = ?",
+                (
+                    payload.email.strip(),
+                    payload.provider,
+                    payload.auth_kind,
+                    payload.imap_host.strip(),
+                    payload.imap_port,
+                    payload.smtp_host.strip(),
+                    payload.smtp_port,
+                    payload.username.strip(),
+                    payload.folder.strip() or "INBOX",
+                    payload.allow_senders.strip(),
+                    payload.keywords.strip(),
+                    now,
+                    account_id,
+                ),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO mail_accounts (id, email, provider, auth_kind, imap_host, imap_port,"
+                " smtp_host, smtp_port, username, folder, allow_senders, keywords, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    account_id,
+                    payload.email.strip(),
+                    payload.provider,
+                    payload.auth_kind,
+                    payload.imap_host.strip(),
+                    payload.imap_port,
+                    payload.smtp_host.strip(),
+                    payload.smtp_port,
+                    payload.username.strip(),
+                    payload.folder.strip() or "INBOX",
+                    payload.allow_senders.strip(),
+                    payload.keywords.strip(),
+                    now,
+                    now,
+                ),
+            )
+    if payload.password is not None:
+        secrets.set(_secret_key(account_id), payload.password.strip())
+    return _view(_account(db), secrets)
+
+
+def _transport(request: Request):
+    account = _account(request.app.state.db)
+    if account is None:
+        raise HTTPException(status_code=400, detail="还没配置邮箱")
+    return account, request.app.state.mail_transport_factory(account)
+
+
+@router.post("/mail/test")
+def test_mail(request: Request) -> dict:
+    _account_row, transport = _transport(request)
+    try:
+        message = transport.test()
+    except MailError as exc:
+        return {"ok": False, "message": str(exc)}
+    return {"ok": True, "message": message}
+
+
+@router.post("/mail/sync")
+def sync_mail(request: Request) -> dict:
+    db: Database = request.app.state.db
+    settings = request.app.state.settings
+    account, transport = _transport(request)
+    try:
+        return sync_inbox(db, settings, transport, account)
+    except MailError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/mail/messages")
+def list_messages(request: Request, limit: int = 30) -> list[dict]:
+    db: Database = request.app.state.db
+    limit = max(1, min(limit, 100))
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT * FROM mail_messages ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.post("/jobs/{job_id}/reply")
+def reply_to_job(job_id: str, payload: ReplyRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    settings = request.app.state.settings
+
+    with db.session() as conn:
+        job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if job is None:
+            raise HTTPException(status_code=404, detail="找不到这个任务")
+        message = conn.execute(
+            "SELECT * FROM mail_messages WHERE job_id = ? AND status = 'job_created'"
+            " ORDER BY created_at DESC LIMIT 1",
+            (job_id,),
+        ).fetchone()
+        document = conn.execute(
+            "SELECT rel_path FROM documents WHERE job_id = ? ORDER BY created_at DESC LIMIT 1",
+            (job_id,),
+        ).fetchone()
+    if message is None:
+        raise HTTPException(status_code=400, detail="这个任务不是从邮件建的，没有原邮件可回")
+
+    attachments: list[tuple[str, bytes]] = []
+    if payload.attach_output and document:
+        source = settings.root / document["rel_path"]
+        output = source.parent.parent / "output" / f"{source.stem}_译文{source.suffix}"
+        if output.exists():
+            attachments.append((output.name, output.read_bytes()))
+        else:
+            raise HTTPException(status_code=400, detail="还没有导出译文，先导出再回信")
+
+    account, transport = _transport(request)
+    original = SimpleNamespace(
+        message_id=message["message_id"],
+        sender_email=message["sender"],
+        subject=message["subject"],
+    )
+    raw = build_reply(
+        original=original,
+        from_addr=account["email"],
+        body=payload.body,
+        attachments=attachments,
+        subject=payload.subject,
+    )
+    try:
+        transport.send(raw, from_addr=account["email"], to_addr=original.sender_email)
+    except MailError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"sent": True, "to": original.sender_email, "attachments": [name for name, _ in attachments]}

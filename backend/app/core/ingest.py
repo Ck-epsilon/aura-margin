@@ -1,0 +1,63 @@
+"""把一份 docx 收进任务：落盘、切段、写库。上传接口和邮件建单共用这份逻辑。"""
+
+from __future__ import annotations
+
+import json
+
+from app.core.util import new_id, now_iso
+from app.documents import docx as word_io
+from app.store.db import Database
+from app.store.files import relative_to_root, save_upload
+
+
+class IngestError(Exception):
+    pass
+
+
+def block_note(block: word_io.Block) -> str | None:
+    if block.blocked_reason:
+        return f"{block.blocked_reason}，交稿时保留原文"
+    if block.mixed_format:
+        return "段内有多种格式，回写会合并为第一种"
+    return None
+
+
+def ingest_docx(db: Database, settings, job_id: str, filename: str, data: bytes) -> dict:
+    path = save_upload(settings, job_id, filename, data)
+    try:
+        parsed = word_io.parse(path)
+    except Exception as exc:
+        path.unlink(missing_ok=True)
+        raise IngestError("这个文档打不开，可能已损坏或被加密") from exc
+
+    document_id = new_id("doc")
+    now = now_iso()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags, created_at)"
+            " VALUES (?, ?, 'source', ?, ?, 'docx', ?, ?)",
+            (
+                document_id,
+                job_id,
+                path.name,
+                relative_to_root(settings, path),
+                json.dumps(parsed.flags, ensure_ascii=False),
+                now,
+            ),
+        )
+        conn.executemany(
+            "INSERT INTO segments (document_id, anchor, seq_index, kind, source_text, target_text,"
+            " ai_draft_text, note, updated_at) VALUES (?, ?, ?, ?, ?, '', '', ?, ?)",
+            [
+                (document_id, block.anchor, index, block.kind, block.text, block_note(block), now)
+                for index, block in enumerate(parsed.blocks)
+            ],
+        )
+        conn.execute("UPDATE jobs SET updated_at = ? WHERE id = ?", (now, job_id))
+
+    return {
+        "document_id": document_id,
+        "segment_count": len(parsed.blocks),
+        "flags": parsed.flags,
+        "filename": path.name,
+    }

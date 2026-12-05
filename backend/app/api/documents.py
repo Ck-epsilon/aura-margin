@@ -6,11 +6,12 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core import qa
-from app.core.util import new_id, now_iso
+from app.core.ingest import IngestError, ingest_docx
+from app.core.util import now_iso
 from app.documents import counting
 from app.documents import docx as word_io
 from app.store.db import Database
-from app.store.files import relative_to_root, save_upload
+from app.store.files import relative_to_root
 from app.store.preferences import read_export_font
 
 router = APIRouter()
@@ -59,14 +60,6 @@ def _target_texts(db: Database, document_id: str) -> list[str]:
     return [row["target_text"] for row in rows]
 
 
-def _block_note(block: word_io.Block) -> str | None:
-    if block.blocked_reason:
-        return f"{block.blocked_reason}，交稿时保留原文"
-    if block.mixed_format:
-        return "段内有多种格式，回写会合并为第一种"
-    return None
-
-
 def _count_payload(rule: dict, source_text: str, target_text: str) -> dict:
     source_counts = counting.count_text(source_text)
     target_counts = counting.count_text(target_text)
@@ -101,42 +94,15 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="文件超过 80MB，暂时不支持")
 
-    path = save_upload(settings, job_id, filename, data)
     try:
-        parsed = word_io.parse(path)
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise HTTPException(status_code=422, detail="这个文档打不开，可能已损坏或被加密")
-
-    document_id = new_id("doc")
-    now = now_iso()
-    with db.session() as conn:
-        conn.execute(
-            "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags, created_at)"
-            " VALUES (?, ?, 'source', ?, ?, 'docx', ?, ?)",
-            (
-                document_id,
-                job_id,
-                path.name,
-                relative_to_root(settings, path),
-                json.dumps(parsed.flags, ensure_ascii=False),
-                now,
-            ),
-        )
-        conn.executemany(
-            "INSERT INTO segments (document_id, anchor, seq_index, kind, source_text, target_text,"
-            " ai_draft_text, note, updated_at) VALUES (?, ?, ?, ?, ?, '', '', ?, ?)",
-            [
-                (document_id, block.anchor, index, block.kind, block.text, _block_note(block), now)
-                for index, block in enumerate(parsed.blocks)
-            ],
-        )
-        conn.execute("UPDATE jobs SET updated_at = ? WHERE id = ?", (now, job_id))
+        result = ingest_docx(db, settings, job_id, filename, data)
+    except IngestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     return {
-        "document": document_row(db, document_id),
-        "segment_count": len(parsed.blocks),
-        "flags": parsed.flags,
+        "document": document_row(db, result["document_id"]),
+        "segment_count": result["segment_count"],
+        "flags": result["flags"],
     }
 
 
