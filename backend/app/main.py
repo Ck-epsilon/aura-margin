@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
+from app.api import assets as assets_api
 from app.api import clients as clients_api
 from app.api import documents as documents_api
 from app.api import health as health_api
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         clients_api,
         pricing_api,
         translate_api,
+        assets_api,
     ):
         app.include_router(module.router, prefix="/api")
 

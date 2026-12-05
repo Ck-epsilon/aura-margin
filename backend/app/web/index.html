@@ -171,6 +171,33 @@
   .field span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
   .row { display: flex; gap: 8px; margin-top: 8px; }
   .row button { flex: 1; }
+  .row > input { flex: 1; }
+
+  .sheet-panel.wide { width: min(760px, 94vw); }
+  .sheet-sub { margin: 18px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
+  .asset-row {
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .asset-row .tier { margin-right: 6px; font-size: 11px; color: var(--muted); }
+  .asset-row .tgt { color: var(--muted); }
+  .batch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+  }
 
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -351,6 +378,7 @@
   <header class="topbar">
     <div class="brand">Aura Margin<span>精翻工作台</span></div>
     <div class="spacer"></div>
+    <button type="button" id="assets-btn">老底</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -495,6 +523,37 @@
       <div class="sheet-body">
         <div class="check-summary" id="check-summary">检查中…</div>
         <div class="issues" id="check-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="assets-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>老底</strong>
+        <button type="button" class="ghost" id="assets-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field">
+          <span>文件夹路径</span>
+          <input id="assets-path" placeholder="D:\旧稿\2025" maxlength="1000" />
+        </label>
+        <div class="row">
+          <button type="button" id="assets-scan">扫描</button>
+          <button type="button" class="primary" id="assets-import">导入</button>
+        </div>
+        <p class="muted small" id="assets-status" style="margin:8px 0"></p>
+        <div id="assets-preview"></div>
+
+        <h3 class="sheet-sub">批次</h3>
+        <div id="assets-batches"></div>
+
+        <h3 class="sheet-sub">检索</h3>
+        <div class="row">
+          <input id="assets-q" placeholder="查一句原文，或一个词" />
+          <button type="button" id="assets-search">查</button>
+        </div>
+        <div id="assets-results" style="margin-top:10px"></div>
       </div>
     </div>
   </div>
@@ -1185,6 +1244,133 @@
       setTimeout(() => row.classList.remove("flash"), 1400);
     }
 
+    function tierLabel(tier) {
+      return { TIER1: "句对", TIER2: "疑似配对", TIER3: "单语样本" }[tier] || tier;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const date = new Date(iso);
+      return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("zh-CN", { hour12: false });
+    }
+
+    function openAssets() {
+      $("assets-sheet").hidden = false;
+      loadBatches();
+    }
+
+    async function scanAssets() {
+      const path = $("assets-path").value.trim();
+      if (!path) {
+        toast("先填文件夹路径", "warn");
+        return;
+      }
+      $("assets-status").textContent = "扫描中…";
+      $("assets-preview").replaceChildren();
+      try {
+        const data = await api("/api/assets/scan", {
+          method: "POST",
+          body: JSON.stringify({ path }),
+        });
+        const stats = data.stats;
+        $("assets-status").textContent =
+          `扫到 ${stats.files} 个文件：可直接用 ${stats.tier1} 条句对，疑似配对 ${stats.tier2} 组，单语样本 ${stats.tier3} 份`;
+        $("assets-preview").replaceChildren(
+          ...data.samples.map((sample) =>
+            el("div", { class: "asset-row" },
+              el("span", { class: "tier", text: tierLabel(sample.tier) }),
+              el("div", { class: "src", text: sample.source }),
+              sample.target ? el("div", { class: "tgt", text: sample.target }) : null
+            )
+          )
+        );
+      } catch (error) {
+        $("assets-status").textContent = error.message;
+      }
+    }
+
+    async function importAssets() {
+      const path = $("assets-path").value.trim();
+      if (!path) {
+        toast("先填文件夹路径", "warn");
+        return;
+      }
+      $("assets-status").textContent = "导入中…";
+      try {
+        const data = await api("/api/assets/import", {
+          method: "POST",
+          body: JSON.stringify({ path }),
+        });
+        $("assets-status").textContent = `导入完成：新增 ${data.inserted} 条，跳过重复 ${data.skipped} 条`;
+        toast(`老底 +${data.inserted} 条`, "ok");
+        loadBatches();
+      } catch (error) {
+        $("assets-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    async function loadBatches() {
+      try {
+        const batches = await api("/api/assets/batches");
+        const list = $("assets-batches");
+        if (!batches.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有导入过。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...batches.map((batch) =>
+            el("div", { class: "batch-row" },
+              el("div", {},
+                el("div", { text: batch.root }),
+                el("div", {
+                  class: "muted small",
+                  text: `${batch.asset_count} 条 · ${batch.status === "undone" ? "已撤回" : "已入库"} · ${formatTime(batch.created_at)}`,
+                })
+              ),
+              el("button", { type: "button", onclick: () => undoBatch(batch) }, "撤回")
+            )
+          )
+        );
+      } catch (error) {
+        /* 批次列表失败不打扰 */
+      }
+    }
+
+    async function undoBatch(batch) {
+      try {
+        const data = await api(`/api/assets/batches/${batch.id}`, { method: "DELETE" });
+        toast(`已撤回 ${data.removed} 条`, "ok");
+        loadBatches();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function searchAssets() {
+      const query = $("assets-q").value.trim();
+      if (!query) return;
+      $("assets-results").replaceChildren(el("p", { class: "muted small", text: "查…" }));
+      try {
+        const hits = await api(`/api/assets/search?q=${encodeURIComponent(query)}`);
+        if (!hits.length) {
+          $("assets-results").replaceChildren(el("p", { class: "muted small", text: "没找到。" }));
+          return;
+        }
+        $("assets-results").replaceChildren(
+          ...hits.map((hit) =>
+            el("div", { class: "asset-row" },
+              el("span", { class: "tier", text: tierLabel(hit.tier) }),
+              el("div", { class: "src", text: hit.source_text }),
+              hit.target_text ? el("div", { class: "tgt", text: hit.target_text }) : null
+            )
+          )
+        );
+      } catch (error) {
+        $("assets-results").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -1211,6 +1397,16 @@
       });
       $("llm-save").addEventListener("click", () => saveLlm());
       $("llm-test").addEventListener("click", () => testLlm());
+      $("assets-btn").addEventListener("click", () => openAssets());
+      $("assets-close").addEventListener("click", () => {
+        $("assets-sheet").hidden = true;
+      });
+      $("assets-scan").addEventListener("click", () => scanAssets());
+      $("assets-import").addEventListener("click", () => importAssets());
+      $("assets-search").addEventListener("click", () => searchAssets());
+      $("assets-q").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") searchAssets();
+      });
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);
