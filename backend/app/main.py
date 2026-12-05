@@ -8,6 +8,7 @@ from app.api import clients as clients_api
 from app.api import documents as documents_api
 from app.api import health as health_api
 from app.api import jobs as jobs_api
+from app.api import ledger as ledger_api
 from app.api import pricing as pricing_api
 from app.api import settings as settings_api
 from app.api import translate as translate_api
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pricing_api,
         translate_api,
         assets_api,
+        ledger_api,
     ):
         app.include_router(module.router, prefix="/api")
 

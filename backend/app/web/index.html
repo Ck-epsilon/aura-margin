@@ -199,6 +199,34 @@
     font-size: 13px;
   }
 
+  .ledger-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; font-size: 13px; }
+  .ledger-summary strong { font-size: 17px; letter-spacing: -.01em; }
+  .ledger-actions, .ledger-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+  .ledger-add select { width: auto; min-width: 110px; }
+  .docbar button { padding: 6px 10px; font-size: 12px; }
+  .ledger-head, .ledger-row { display: grid; grid-template-columns: 1fr 100px 100px 120px; gap: 8px; align-items: center; }
+  .ledger-head { padding: 4px 8px; font-size: 11px; color: var(--muted); }
+  .ledger-row {
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    text-align: left;
+    font-size: 13px;
+  }
+  .ledger-row.overdue { border-left: 3px solid var(--danger); }
+  .payment-row {
+    display: grid;
+    grid-template-columns: 100px 130px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
 
@@ -379,6 +407,7 @@
     <div class="brand">Aura Margin<span>精翻工作台</span></div>
     <div class="spacer"></div>
     <button type="button" id="assets-btn">老底</button>
+    <button type="button" id="ledger-btn">账本</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -470,6 +499,7 @@
           <button type="button" id="ai-btn">AI 翻译</button>
           <button type="button" id="quote-btn">报价</button>
           <button type="button" id="check-btn">交稿检查</button>
+          <button type="button" id="payment-btn">收款</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
@@ -555,6 +585,19 @@
         </div>
         <div id="assets-results" style="margin-top:10px"></div>
       </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="ledger-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong id="ledger-title">账本</strong>
+        <div>
+          <button type="button" class="ghost" id="ledger-back" hidden>返回列表</button>
+          <button type="button" class="ghost" id="ledger-close">关闭</button>
+        </div>
+      </div>
+      <div class="sheet-body" id="ledger-body"></div>
     </div>
   </div>
 
@@ -1371,6 +1414,191 @@
       }
     }
 
+    function money(cents, currency = "CNY") {
+      const symbol = currency === "CNY" ? "¥" : currency + " ";
+      return (
+        symbol +
+        (cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      );
+    }
+
+    function openLedger(jobId = null) {
+      state.ledgerJobId = jobId || null;
+      $("ledger-sheet").hidden = false;
+      if (jobId) loadJobLedger(jobId);
+      else loadReceivables();
+    }
+
+    async function loadReceivables() {
+      $("ledger-title").textContent = "账本";
+      $("ledger-back").hidden = true;
+      const body = $("ledger-body");
+      body.replaceChildren(el("p", { class: "muted small", text: "加载中…" }));
+      try {
+        const rows = await api("/api/receivables");
+        if (!rows.length) {
+          body.replaceChildren(el("p", { class: "muted small", text: "没有未收齐的款。" }));
+          return;
+        }
+        body.replaceChildren(
+          el("div", { class: "ledger-head" },
+            el("span", { text: "任务" }),
+            el("span", { text: "应收" }),
+            el("span", { text: "未收" }),
+            el("span", { text: "到期" })
+          ),
+          ...rows.map((row) =>
+            el("button", {
+              class: "ledger-row" + (row.overdue_days ? " overdue" : ""),
+              type: "button",
+              onclick: () => openLedger(row.job_id),
+            },
+              el("span", {},
+                el("div", { text: row.title }),
+                el("div", { class: "muted small", text: row.client_name || "未填客户" })
+              ),
+              el("span", { text: money(row.total_cny_cents) }),
+              el("span", { text: money(row.outstanding_cny_cents) }),
+              el("span", {
+                text: row.overdue_days ? `逾期 ${row.overdue_days} 天` : (row.due_date || "—"),
+              })
+            )
+          )
+        );
+      } catch (error) {
+        body.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function loadJobLedger(jobId) {
+      $("ledger-back").hidden = false;
+      try {
+        const data = await api(`/api/jobs/${jobId}/ledger`);
+        $("ledger-title").textContent = data.job.title;
+        renderJobLedger(data);
+      } catch (error) {
+        $("ledger-body").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    function renderJobLedger(data) {
+      const job = data.job;
+      const body = $("ledger-body");
+      const summary = el("div", { class: "ledger-summary" },
+        el("div", {}, el("div", { class: "muted small", text: "应收" }), el("strong", { text: money(data.total_cny_cents) })),
+        el("div", {}, el("div", { class: "muted small", text: "已收" }), el("strong", { text: money(data.received_cny_cents) })),
+        el("div", {}, el("div", { class: "muted small", text: "未收" }), el("strong", { text: money(data.outstanding_cny_cents) }))
+      );
+      const due = el("p", {
+        class: "muted small",
+        text: job.due_date
+          ? `到期 ${job.due_date}${data.overdue_days ? ` · 已逾期 ${data.overdue_days} 天` : ""}`
+          : "还没标记交稿",
+      });
+
+      const nodes = [summary, due];
+      const delivered = ["DELIVERED_UNPAID", "SETTLED"].includes(job.status);
+      if (!delivered) {
+        const days = el("input", { type: "number", min: "0", max: "365", value: "30", style: "width:80px" });
+        const total = el("input", { type: "number", min: "0", step: "0.01", placeholder: "应收金额，留空用最新报价", style: "width:220px" });
+        nodes.push(
+          el("div", { class: "ledger-actions" },
+            el("span", { class: "muted small", text: "账期" }),
+            days,
+            el("span", { class: "muted small", text: "天" }),
+            total,
+            el("button", {
+              type: "button",
+              class: "primary",
+              onclick: () => deliverJob(job.id, days.value, total.value),
+            }, "设为已交稿")
+          )
+        );
+      }
+
+      nodes.push(el("h3", { class: "sheet-sub", text: "收款记录" }));
+      if (!data.payments.length) {
+        nodes.push(el("p", { class: "muted small", text: "还没有收款。" }));
+      } else {
+        nodes.push(
+          ...data.payments.map((payment) =>
+            el("div", { class: "payment-row" },
+              el("span", { text: payment.received_at }),
+              el("span", { text: money(payment.amount_cents, payment.currency) }),
+              el("span", { class: "muted small", text: payment.method || "—" }),
+              el("button", { type: "button", class: "mini", onclick: () => deletePayment(payment.id) }, "删除")
+            )
+          )
+        );
+      }
+
+      const amount = el("input", { type: "number", min: "0.01", step: "0.01", placeholder: "金额", style: "width:110px" });
+      const currency = el("input", { value: job.currency || "CNY", maxlength: "3", style: "width:70px" });
+      const fx = el("input", { type: "number", min: "0.0001", step: "0.0001", value: "1", style: "width:100px", title: "到人民币的汇率" });
+      const method = el("select");
+      method.replaceChildren(...data.methods.map((name) => el("option", { value: name, text: name })));
+      nodes.push(
+        el("div", { class: "ledger-add" },
+          el("span", { class: "muted small", text: "记一笔" }),
+          amount, currency, fx, method,
+          el("button", {
+            type: "button",
+            class: "primary",
+            onclick: () => addPayment(job.id, amount.value, currency.value, fx.value, method.value),
+          }, "记收款")
+        )
+      );
+      body.replaceChildren(...nodes);
+    }
+
+    async function deliverJob(jobId, days, totalYuan) {
+      const payload = { due_days: Number(days) || 0 };
+      if (totalYuan) payload.final_total_cents = Math.round(Number(totalYuan) * 100);
+      try {
+        await api(`/api/jobs/${jobId}/deliver`, { method: "POST", body: JSON.stringify(payload) });
+        toast("已标记交稿", "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function addPayment(jobId, amountYuan, currency, fx, method) {
+      const cents = Math.round(Number(amountYuan) * 100);
+      if (!cents || cents <= 0) {
+        toast("金额要大于 0", "warn");
+        return;
+      }
+      try {
+        await api(`/api/jobs/${jobId}/payments`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount_cents: cents,
+            currency: (currency || "CNY").toUpperCase(),
+            fx_rate_to_cny: Number(fx) || 1,
+            method,
+          }),
+        });
+        toast("已记收款", "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deletePayment(paymentId) {
+      try {
+        const data = await api(`/api/payments/${paymentId}`, { method: "DELETE" });
+        toast("已删除这笔", "ok");
+        await loadJobLedger(data.job.id);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -1407,6 +1635,12 @@
       $("assets-q").addEventListener("keydown", (event) => {
         if (event.key === "Enter") searchAssets();
       });
+      $("ledger-btn").addEventListener("click", () => openLedger());
+      $("payment-btn").addEventListener("click", () => openLedger(state.job ? state.job.id : null));
+      $("ledger-close").addEventListener("click", () => {
+        $("ledger-sheet").hidden = true;
+      });
+      $("ledger-back").addEventListener("click", () => openLedger());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);
