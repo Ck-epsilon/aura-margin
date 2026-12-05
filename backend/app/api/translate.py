@@ -1,0 +1,136 @@
+"""逐段与批量翻译。"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from app.core.util import now_iso
+from app.llm.gateway import LlmError
+from app.llm.service import translate_text
+from app.store.db import Database
+
+router = APIRouter()
+
+
+class BatchRequest(BaseModel):
+    limit: int = Field(default=5, ge=1, le=5)
+
+
+def _context(conn, document_id: str, seq_index: int) -> tuple[str, str]:
+    before = conn.execute(
+        "SELECT source_text FROM segments WHERE document_id = ? AND seq_index < ?"
+        " ORDER BY seq_index DESC LIMIT 1",
+        (document_id, seq_index),
+    ).fetchone()
+    after = conn.execute(
+        "SELECT source_text FROM segments WHERE document_id = ? AND seq_index > ?"
+        " ORDER BY seq_index LIMIT 1",
+        (document_id, seq_index),
+    ).fetchone()
+    return (
+        before["source_text"] if before else "",
+        after["source_text"] if after else "",
+    )
+
+
+@router.post("/segments/{segment_id}/translate")
+def translate_segment(segment_id: int, request: Request) -> dict:
+    db: Database = request.app.state.db
+    try:
+        gateway = request.app.state.llm_factory()
+    except LlmError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    with db.session() as conn:
+        row = conn.execute(
+            """
+            SELECT s.*, j.source_lang, j.target_lang
+            FROM segments s
+            JOIN documents d ON d.id = s.document_id
+            JOIN jobs j ON j.id = d.job_id
+            WHERE s.id = ?
+            """,
+            (segment_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这个段落")
+        if not row["source_text"].strip():
+            raise HTTPException(status_code=400, detail="这一段没有原文，不用翻译")
+        before, after = _context(conn, row["document_id"], row["seq_index"])
+
+    try:
+        text, cached = translate_text(
+            db,
+            gateway,
+            source_text=row["source_text"],
+            before=before,
+            after=after,
+            source_lang=row["source_lang"],
+            target_lang=row["target_lang"],
+        )
+    except LlmError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE segments SET ai_draft_text = ?, updated_at = ? WHERE id = ?",
+            (text, now_iso(), segment_id),
+        )
+    return {"text": text, "cached": cached, "model": gateway.model}
+
+
+@router.post("/documents/{document_id}/translate")
+def translate_document(document_id: str, payload: BatchRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    try:
+        gateway = request.app.state.llm_factory()
+    except LlmError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    with db.session() as conn:
+        document = conn.execute(
+            "SELECT d.*, j.source_lang, j.target_lang FROM documents d"
+            " JOIN jobs j ON j.id = d.job_id WHERE d.id = ?",
+            (document_id,),
+        ).fetchone()
+        if document is None:
+            raise HTTPException(status_code=404, detail="找不到这个文档")
+        rows = conn.execute(
+            "SELECT * FROM segments WHERE document_id = ? AND TRIM(target_text) = ''"
+            " AND TRIM(source_text) <> '' ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+        pending = [
+            (row, *_context(conn, document_id, row["seq_index"])) for row in rows[: payload.limit]
+        ]
+
+    translated = 0
+    errors: list[dict] = []
+    for row, before, after in pending:
+        try:
+            text, _cached = translate_text(
+                db,
+                gateway,
+                source_text=row["source_text"],
+                before=before,
+                after=after,
+                source_lang=document["source_lang"],
+                target_lang=document["target_lang"],
+            )
+        except LlmError as exc:
+            errors.append({"anchor": row["anchor"], "message": str(exc)})
+            break
+        with db.session() as conn:
+            conn.execute(
+                "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",
+                (text, text, now_iso(), row["id"]),
+            )
+        translated += 1
+
+    return {
+        "translated": translated,
+        "remaining": max(0, len(rows) - translated),
+        "total_missing": len(rows),
+        "errors": errors,
+    }

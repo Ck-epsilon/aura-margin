@@ -169,6 +169,8 @@
 
   .field { display: block; margin-top: 8px; }
   .field span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row button { flex: 1; }
 
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -251,6 +253,9 @@
   .toast.warn { background: var(--warn); color: #fff; }
 
   .doc-client { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .ai-status { font-size: 12px; color: var(--muted); }
+  .target-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+  .mini { font-size: 11px; padding: 2px 8px; }
 
   .sheet {
     position: fixed;
@@ -376,6 +381,27 @@
         </label>
         <p class="muted small" style="margin:8px 0 0">留空即跟随文档。字号只作用于正文，标题保留原字号。</p>
       </section>
+
+      <section>
+        <h2>模型</h2>
+        <label class="field">
+          <span>接口地址</span>
+          <input id="llm-base" placeholder="https://api.deepseek.com/v1" maxlength="300" />
+        </label>
+        <label class="field">
+          <span>模型名</span>
+          <input id="llm-model" placeholder="deepseek-chat" maxlength="120" />
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input id="llm-key" type="password" placeholder="粘贴 API Key" maxlength="200" />
+        </label>
+        <div class="row">
+          <button type="button" id="llm-save">保存</button>
+          <button type="button" id="llm-test">测试连接</button>
+        </div>
+        <p class="muted small" id="llm-status" style="margin:8px 0 0"></p>
+      </section>
     </aside>
 
     <main class="main">
@@ -389,7 +415,9 @@
           </div>
           <div class="spacer"></div>
           <div class="counts" id="counts">—</div>
+          <span class="ai-status" id="ai-status"></span>
           <input type="file" id="file-input" accept=".docx" hidden />
+          <button type="button" id="ai-btn">AI 翻译</button>
           <button type="button" id="quote-btn">报价</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
@@ -522,6 +550,12 @@
       $("font-size").value =
         data.export_font && data.export_font.size_pt != null ? String(data.export_font.size_pt) : "";
 
+      $("llm-base").value = (data.llm && data.llm.base_url) || "";
+      $("llm-model").value = (data.llm && data.llm.model) || "";
+      $("llm-key").value = "";
+      $("llm-key").placeholder =
+        data.llm && data.llm.has_key ? `已保存 ${data.llm.key_hint}，留空不改` : "粘贴 API Key";
+
       state.pricingRules = await api("/api/pricing-rules");
       $("quote-rule").replaceChildren(
         ...state.pricingRules.map((rule) =>
@@ -644,7 +678,18 @@
         },
           el("div", { class: "index", text: String(segment.seq_index + 1) }),
           el("div", { class: "source", text: segment.source_text }),
-          el("div", { class: "target-wrap" }, textarea, segment.note ? el("div", { class: "note", text: segment.note }) : null),
+          el("div", { class: "target-wrap" },
+            el("div", { class: "target-tools" },
+              el("button", {
+                class: "mini",
+                type: "button",
+                title: "用模型译这一段，结果会直接写进译文框",
+                onclick: () => translateSegment(segment, textarea),
+              }, "AI 译")
+            ),
+            textarea,
+            segment.note ? el("div", { class: "note", text: segment.note }) : null
+          ),
         );
       });
       if (state.segments.length > limit) {
@@ -954,6 +999,90 @@
       }
     }
 
+    async function translateSegment(segment, textarea) {
+      if (!segment.source_text.trim()) {
+        toast("这一段没有原文", "warn");
+        return;
+      }
+      textarea.disabled = true;
+      try {
+        const data = await api(`/api/segments/${segment.id}/translate`, { method: "POST" });
+        textarea.value = data.text;
+        await saveSegment(segment, data.text);
+        toast(data.cached ? "命中缓存" : "AI 译好了", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        textarea.disabled = false;
+      }
+    }
+
+    async function translateMissing() {
+      if (!state.doc) return;
+      const button = $("ai-btn");
+      button.disabled = true;
+      let total = 0;
+      try {
+        for (;;) {
+          const data = await api(`/api/documents/${state.doc.id}/translate`, {
+            method: "POST",
+            body: JSON.stringify({ limit: 5 }),
+          });
+          total += data.translated;
+          if (data.errors.length) {
+            toast(data.errors[0].message, "error");
+            break;
+          }
+          if (data.translated === 0) break;
+          $("ai-status").textContent = `AI 已译 ${total} 段，剩 ${data.remaining} 段`;
+          if (data.remaining === 0) break;
+        }
+        if (total) {
+          await openDocument(state.doc.id);
+          toast(`AI 译了 ${total} 段`, "ok");
+        }
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        button.disabled = false;
+        $("ai-status").textContent = "";
+      }
+    }
+
+    async function saveLlm() {
+      const payload = {
+        base_url: $("llm-base").value.trim(),
+        model: $("llm-model").value.trim(),
+        api_key: $("llm-key").value ? $("llm-key").value.trim() : null,
+      };
+      try {
+        const data = await api("/api/settings/llm", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        $("llm-key").value = "";
+        $("llm-key").placeholder = data.has_key
+          ? `已保存 ${data.key_hint}，留空不改`
+          : "粘贴 API Key";
+        $("llm-status").textContent = "已保存";
+        toast("模型配置已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function testLlm() {
+      $("llm-status").textContent = "测试中…";
+      try {
+        const data = await api("/api/settings/llm/test", { method: "POST" });
+        $("llm-status").textContent = data.message;
+        toast(data.ok ? "连接正常" : data.message, data.ok ? "ok" : "error");
+      } catch (error) {
+        $("llm-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -973,6 +1102,9 @@
       $("quote-urgency").addEventListener("change", () => previewQuote());
       $("quote-save").addEventListener("click", () => saveQuote());
       $("quote-copy").addEventListener("click", () => copyQuote());
+      $("ai-btn").addEventListener("click", () => translateMissing());
+      $("llm-save").addEventListener("click", () => saveLlm());
+      $("llm-test").addEventListener("click", () => testLlm());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);

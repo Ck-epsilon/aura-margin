@@ -3,10 +3,19 @@ from pydantic import BaseModel, Field
 
 from app.core.util import now_iso
 from app.documents import counting
+from app.llm.gateway import LlmError
+from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
 from app.store.db import Database
 from app.store.preferences import SIZE_RANGE, read_export_font, write_export_font
 
 router = APIRouter()
+
+
+class LlmUpdate(BaseModel):
+    base_url: str = Field(default="", max_length=300)
+    model: str = Field(default="", max_length=120)
+    api_key: str | None = Field(default=None, max_length=200)
+    temperature: float = Field(default=0.2, ge=0, le=1.5)
 
 
 class RuleUpdate(BaseModel):
@@ -42,7 +51,53 @@ def get_settings(request: Request) -> dict:
         "rules": rules,
         "default_rule_id": default,
         "export_font": read_export_font(db),
+        "llm": _llm_view(request),
     }
+
+
+def _llm_view(request: Request) -> dict:
+    db: Database = request.app.state.db
+    secrets = request.app.state.secrets
+    config = read_config(db)
+    key = secrets.get(SECRET_KEY)
+    return {
+        "base_url": config["base_url"],
+        "model": config["model"],
+        "temperature": config["temperature"],
+        "has_key": bool(key),
+        "key_hint": key_hint(key),
+    }
+
+
+@router.put("/settings/llm")
+def update_llm(payload: LlmUpdate, request: Request) -> dict:
+    db: Database = request.app.state.db
+    secrets = request.app.state.secrets
+    write_config(
+        db,
+        base_url=payload.base_url.strip().rstrip("/"),
+        model=payload.model.strip(),
+        temperature=payload.temperature,
+    )
+    if payload.api_key is not None:
+        secrets.set(SECRET_KEY, payload.api_key.strip())
+    return _llm_view(request)
+
+
+@router.post("/settings/llm/test")
+def test_llm(request: Request) -> dict:
+    db: Database = request.app.state.db
+    secrets = request.app.state.secrets
+    try:
+        gateway = build_gateway(db, secrets)
+        reply = gateway.chat(
+            [{"role": "user", "content": "只回复两个字：可用"}],
+            temperature=0.0,
+            max_tokens=16,
+        )
+    except LlmError as exc:
+        return {"ok": False, "message": str(exc)}
+    return {"ok": True, "message": f"连上了：{reply[:40]}"}
 
 
 @router.put("/settings/export-font")

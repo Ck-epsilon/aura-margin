@@ -9,9 +9,12 @@ from app.api import health as health_api
 from app.api import jobs as jobs_api
 from app.api import pricing as pricing_api
 from app.api import settings as settings_api
+from app.api import translate as translate_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
+from app.llm.service import build_gateway
 from app.security import LocalGuard
 from app.store.db import Database
+from app.store.secrets import Secrets
 from app.store.seed import seed_pricing, seed_rules
 
 
@@ -32,9 +35,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = database
+    app.state.secrets = Secrets(settings.root / "secrets" / "credentials.json")
+    app.state.llm_factory = lambda: build_gateway(database, app.state.secrets)
 
     app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
-    for module in (health_api, jobs_api, documents_api, settings_api, clients_api, pricing_api):
+    for module in (
+        health_api,
+        jobs_api,
+        documents_api,
+        settings_api,
+        clients_api,
+        pricing_api,
+        translate_api,
+    ):
         app.include_router(module.router, prefix="/api")
 
     @app.get("/", response_class=HTMLResponse)

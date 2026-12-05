@@ -1,0 +1,73 @@
+"""兼容 Chat Completions 协议的模型网关。"""
+
+from __future__ import annotations
+
+import httpx
+
+
+class LlmError(Exception):
+    """给用户看的大白话错误。"""
+
+
+class LlmGateway:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout: float = 90.0,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self.base_url = (base_url or "").rstrip("/")
+        self.api_key = api_key or ""
+        self.model = model or ""
+        self.timeout = timeout
+        self._transport = transport
+
+    @property
+    def endpoint(self) -> str:
+        if self.base_url.endswith("/chat/completions"):
+            return self.base_url
+        return self.base_url + "/chat/completions"
+
+    def chat(self, messages: list[dict], *, temperature: float = 0.2, max_tokens: int = 2000) -> str:
+        if not self.base_url:
+            raise LlmError("还没填模型接口地址")
+        if not self.model:
+            raise LlmError("还没填模型名称")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                response = client.post(self.endpoint, json=payload, headers=headers)
+        except httpx.HTTPError as exc:
+            raise LlmError(f"连不上模型服务：{exc}") from exc
+
+        if response.status_code == 401:
+            raise LlmError("API Key 不对或已失效")
+        if response.status_code == 429:
+            raise LlmError("模型服务限流了，等一会儿再试")
+        if response.status_code >= 400:
+            detail = response.text.strip().replace("\n", " ")[:160]
+            raise LlmError(f"模型服务返回 {response.status_code}：{detail}")
+
+        try:
+            data = response.json()
+            content = data["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise LlmError("模型返回的内容看不懂，检查接口地址是否指向兼容 OpenAI 的服务") from exc
+        text = (content or "").strip()
+        if not text:
+            raise LlmError("模型返回了空内容")
+        return text
+
+
+LANGUAGE_NAMES = {"en": "英文", "zh": "中文", "ja": "日文", "ko": "韩文", "fr": "法文", "de": "德文"}
