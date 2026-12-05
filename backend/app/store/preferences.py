@@ -10,6 +10,9 @@ from app.store.db import Database
 EXPORT_FONT_KEY = "export.font"
 DEFAULT_EXPORT_FONT = {"family": "", "size_pt": None}
 
+MAIL_AUTO_KEY = "mail.auto"
+DEFAULT_MAIL_AUTO = {"enabled": False, "interval_minutes": 5}
+
 SIZE_RANGE = (6.0, 48.0)
 
 
@@ -36,3 +39,33 @@ def write_export_font(db: Database, family: str, size_pt: float | None) -> dict:
             (EXPORT_FONT_KEY, value, now_iso()),
         )
     return {"family": family, "size_pt": size_pt}
+
+
+def read_mail_auto(db: Database) -> dict:
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (MAIL_AUTO_KEY,)).fetchone()
+    config = dict(DEFAULT_MAIL_AUTO)
+    if row is not None:
+        try:
+            data = json.loads(row["value"])
+        except json.JSONDecodeError:
+            data = {}
+        config["enabled"] = bool(data.get("enabled", False))
+        try:
+            config["interval_minutes"] = int(data.get("interval_minutes", 5))
+        except (TypeError, ValueError):
+            config["interval_minutes"] = 5
+    config["interval_minutes"] = max(1, min(1440, config["interval_minutes"]))
+    return config
+
+
+def write_mail_auto(db: Database, enabled: bool, interval_minutes: int) -> dict:
+    interval = max(1, min(1440, int(interval_minutes)))
+    value = json.dumps({"enabled": enabled, "interval_minutes": interval}, ensure_ascii=False)
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (MAIL_AUTO_KEY, value, now_iso()),
+        )
+    return {"enabled": enabled, "interval_minutes": interval}

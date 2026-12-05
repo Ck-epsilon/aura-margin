@@ -6,7 +6,13 @@ from app.documents import counting
 from app.llm.gateway import LlmError
 from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
 from app.store.db import Database
-from app.store.preferences import SIZE_RANGE, read_export_font, write_export_font
+from app.store.preferences import (
+    SIZE_RANGE,
+    read_export_font,
+    read_mail_auto,
+    write_export_font,
+    write_mail_auto,
+)
 
 router = APIRouter()
 
@@ -28,6 +34,11 @@ class RuleUpdate(BaseModel):
 class ExportFontUpdate(BaseModel):
     family: str = Field(default="", max_length=60)
     size_pt: float | None = None
+
+
+class MailAutoUpdate(BaseModel):
+    enabled: bool = False
+    interval_minutes: int = Field(default=5, ge=1, le=1440)
 
 
 def _rules(db: Database) -> list[dict]:
@@ -52,7 +63,20 @@ def get_settings(request: Request) -> dict:
         "default_rule_id": default,
         "export_font": read_export_font(db),
         "llm": _llm_view(request),
+        "mail_auto": read_mail_auto(db),
     }
+
+
+@router.get("/settings/mail-auto")
+def get_mail_auto(request: Request) -> dict:
+    return read_mail_auto(request.app.state.db)
+
+
+@router.put("/settings/mail-auto")
+def update_mail_auto(payload: MailAutoUpdate, request: Request) -> dict:
+    return write_mail_auto(
+        request.app.state.db, payload.enabled, payload.interval_minutes
+    )
 
 
 def _llm_view(request: Request) -> dict:

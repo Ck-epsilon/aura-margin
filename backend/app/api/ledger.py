@@ -55,6 +55,7 @@ def _ledger(db: Database, job_id: str) -> dict:
     job = _job(db, job_id)
     payments = _payments(db, job_id)
     summary = ledger.summarize(job, payments)
+    job["status_label"] = ledger_status_label(job["status"])
     return {
         "job": job,
         "payments": payments,
@@ -63,11 +64,19 @@ def _ledger(db: Database, job_id: str) -> dict:
     }
 
 
+def ledger_status_label(status: str) -> str:
+    from app.core.jobs import STATUS_LABELS
+
+    return STATUS_LABELS.get(status, status)
+
+
 def _recompute(db: Database, job_id: str) -> dict:
     job = _job(db, job_id)
     payments = _payments(db, job_id)
     summary = ledger.summarize(job, payments)
     status = job["status"]
+    if status in {"CANCELLED", "WRITTEN_OFF"}:
+        return summary
     if summary["total_cny_cents"] > 0:
         if summary["payment_status"] == "PAID":
             status = "SETTLED"
@@ -205,6 +214,8 @@ def receivables(request: Request) -> list[dict]:
 
     rows = []
     for job in jobs:
+        if job["status"] in {"CANCELLED", "WRITTEN_OFF"}:
+            continue
         summary = ledger.summarize(job, grouped.get(job["id"], []))
         if summary["outstanding_cny_cents"] <= 0:
             continue

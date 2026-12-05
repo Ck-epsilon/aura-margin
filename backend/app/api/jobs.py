@@ -1,11 +1,16 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core import jobs as job_core
 from app.core.clients import ensure_client
 from app.core.util import new_id, now_iso
 from app.store.db import Database
 
 router = APIRouter()
+
+
+class EventNote(BaseModel):
+    note: str = Field(default="", max_length=500)
 
 
 class JobCreate(BaseModel):
@@ -26,6 +31,8 @@ def job_detail(db: Database, job_id: str) -> dict:
         ).fetchall()
     data = dict(job)
     data["documents"] = [dict(row) for row in documents]
+    data["status_label"] = job_core.STATUS_LABELS.get(data["status"], data["status"])
+    data["events"] = job_core.events(db, job_id)
     return data
 
 
@@ -64,9 +71,43 @@ def list_jobs(request: Request) -> list[dict]:
             ORDER BY j.created_at DESC
             """
         ).fetchall()
-    return [dict(row) for row in rows]
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["status_label"] = job_core.STATUS_LABELS.get(item["status"], item["status"])
+        result.append(item)
+    return result
 
 
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, request: Request) -> dict:
     return job_detail(request.app.state.db, job_id)
+
+
+def _transition(action, job_id: str, payload: EventNote, request: Request) -> dict:
+    db: Database = request.app.state.db
+    try:
+        job = action(db, job_id, payload.note)
+    except job_core.TransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return job_detail(db, job["id"])
+
+
+@router.post("/jobs/{job_id}/rework")
+def rework_job(job_id: str, payload: EventNote, request: Request) -> dict:
+    return _transition(job_core.rework, job_id, payload, request)
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_job(job_id: str, payload: EventNote, request: Request) -> dict:
+    return _transition(job_core.cancel, job_id, payload, request)
+
+
+@router.post("/jobs/{job_id}/write-off")
+def write_off_job(job_id: str, payload: EventNote, request: Request) -> dict:
+    return _transition(job_core.write_off, job_id, payload, request)
+
+
+@router.get("/jobs/{job_id}/events")
+def job_events(job_id: str, request: Request) -> list[dict]:
+    return job_core.events(request.app.state.db, job_id)

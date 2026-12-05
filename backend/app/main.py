@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
@@ -16,6 +19,7 @@ from app.api import settings as settings_api
 from app.api import translate as translate_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
 from app.llm.service import build_gateway
+from app.mail.poller import start_poller
 from app.mail.transport import ImapSmtpTransport
 from app.security import LocalGuard
 from app.store.db import Database
@@ -31,12 +35,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     seed_rules(database)
     seed_pricing(database)
 
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI):
+        app_instance.state.stop_poller = threading.Event()
+        app_instance.state.poller = start_poller(app_instance)
+        try:
+            yield
+        finally:
+            app_instance.state.stop_poller.set()
+
     app = FastAPI(
         title=APP_NAME,
         version=APP_VERSION,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.state.db = database

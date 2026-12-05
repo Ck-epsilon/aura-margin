@@ -534,6 +534,13 @@
           <button type="button" id="mail-test">测试</button>
           <button type="button" id="mail-sync">收信</button>
         </div>
+        <div class="row" style="align-items:center">
+          <label class="muted small" style="display:flex;gap:6px;align-items:center;flex:1">
+            <input type="checkbox" id="mail-auto" style="width:auto" /> 自动收信
+          </label>
+          <input id="mail-auto-interval" type="number" min="1" max="1440" value="5" style="width:84px;flex:none" />
+          <span class="muted small">分钟</span>
+        </div>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
       </section>
     </aside>
@@ -870,6 +877,8 @@
       } else {
         applyMailPreset("qq");
       }
+      $("mail-auto").checked = Boolean(data.mail_auto && data.mail_auto.enabled);
+      $("mail-auto-interval").value = (data.mail_auto && data.mail_auto.interval_minutes) || 5;
     }
 
     function applyMailPreset(provider) {
@@ -906,6 +915,13 @@
         $("mail-password").placeholder = data.has_password
           ? "已保存，留空不改"
           : "邮箱设置里生成的授权码";
+        await api("/api/settings/mail-auto", {
+          method: "PUT",
+          body: JSON.stringify({
+            enabled: $("mail-auto").checked,
+            interval_minutes: Number($("mail-auto-interval").value) || 5,
+          }),
+        });
         $("mail-status").textContent = "已保存";
         toast("邮箱已保存", "ok");
       } catch (error) {
@@ -993,7 +1009,7 @@
         onclick: () => selectJob(job.id),
       },
         el("span", { class: "job-title", text: job.title }),
-        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.document_count} 个文件` }),
+        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
       )));
     }
 
@@ -1755,6 +1771,21 @@
       });
 
       const nodes = [summary, due];
+      nodes.push(el("p", { class: "muted small", text: `状态：${job.status_label || job.status}` }));
+
+      const actions = el("div", { class: "ledger-actions" });
+      if (job.status === "DELIVERED_UNPAID") {
+        actions.append(
+          el("button", { type: "button", onclick: () => jobAction(job.id, "rework", "返修") }, "返修"),
+          el("button", { type: "button", onclick: () => jobAction(job.id, "write-off", "核销坏账") }, "核销坏账"),
+          el("button", { type: "button", onclick: () => jobAction(job.id, "cancel", "取消") }, "取消")
+        );
+      } else if (["NEW_INQUIRY", "IN_PROGRESS", "READY_TO_DELIVER"].includes(job.status)) {
+        actions.append(
+          el("button", { type: "button", onclick: () => jobAction(job.id, "cancel", "取消") }, "取消任务")
+        );
+      }
+      if (actions.childElementCount) nodes.push(actions);
       const delivered = ["DELIVERED_UNPAID", "SETTLED"].includes(job.status);
       if (!delivered) {
         const days = el("input", { type: "number", min: "0", max: "365", value: "30", style: "width:80px" });
@@ -1807,6 +1838,21 @@
         )
       );
       body.replaceChildren(...nodes);
+    }
+
+    async function jobAction(jobId, action, label) {
+      if (!window.confirm(`确定要${label}吗？`)) return;
+      try {
+        await api(`/api/jobs/${jobId}/${action}`, {
+          method: "POST",
+          body: JSON.stringify({ note: "" }),
+        });
+        toast(`已${label}`, "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function deliverJob(jobId, days, totalYuan) {
