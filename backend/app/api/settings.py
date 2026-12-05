@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.core.util import now_iso
 from app.documents import counting
 from app.store.db import Database
+from app.store.preferences import SIZE_RANGE, read_export_font, write_export_font
 
 router = APIRouter()
 
@@ -13,6 +14,11 @@ class RuleUpdate(BaseModel):
     formula: str = Field(min_length=1, max_length=400)
     description: str = Field(default="", max_length=400)
     is_default: bool = False
+
+
+class ExportFontUpdate(BaseModel):
+    family: str = Field(default="", max_length=60)
+    size_pt: float | None = None
 
 
 def _rules(db: Database) -> list[dict]:
@@ -26,7 +32,8 @@ def _rules(db: Database) -> list[dict]:
 @router.get("/settings")
 def get_settings(request: Request) -> dict:
     settings = request.app.state.settings
-    rules = _rules(request.app.state.db)
+    db: Database = request.app.state.db
+    rules = _rules(db)
     default = next((rule["id"] for rule in rules if rule["is_default"]), rules[0]["id"] if rules else None)
     return {
         "workspace": str(settings.root),
@@ -34,7 +41,20 @@ def get_settings(request: Request) -> dict:
         "variables": list(counting.VARIABLES),
         "rules": rules,
         "default_rule_id": default,
+        "export_font": read_export_font(db),
     }
+
+
+@router.put("/settings/export-font")
+def update_export_font(payload: ExportFontUpdate, request: Request) -> dict:
+    size = payload.size_pt
+    if size is not None and not (SIZE_RANGE[0] <= size <= SIZE_RANGE[1]):
+        raise HTTPException(
+            status_code=400,
+            detail=f"字号要在 {SIZE_RANGE[0]:g} 到 {SIZE_RANGE[1]:g} 之间",
+        )
+    family = payload.family.strip()
+    return write_export_font(request.app.state.db, family, size)
 
 
 @router.put("/counting-rules/{rule_id}")

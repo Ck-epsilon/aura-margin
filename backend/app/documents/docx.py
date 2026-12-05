@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import re
 import zipfile
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
@@ -32,6 +33,14 @@ W_TC = qn("w:tc")
 W_R = qn("w:r")
 W_T = qn("w:t")
 W_RPR = qn("w:rPr")
+W_PPR = qn("w:pPr")
+W_PSTYLE = qn("w:pStyle")
+W_B = qn("w:b")
+W_I = qn("w:i")
+W_COLOR = qn("w:color")
+W_U = qn("w:u")
+W_SZ = qn("w:sz")
+W_SZCS = qn("w:szCs")
 W_TAB = qn("w:tab")
 W_BR = qn("w:br")
 W_CR = qn("w:cr")
@@ -48,6 +57,8 @@ W_SDTCONTENT = qn("w:sdtContent")
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 TEXT_NODES = {W_T, W_TAB, W_BR, W_CR, W_DELTEXT}
 SKIP_SUBTREES = {W_TXBX, W_DEL, W_INS}
+# 承载可见文字的容器。改写时整体替换，清空时整体移除。
+TEXT_CONTAINERS = {W_R, W_HYPERLINK, W_FLDSIMPLE, W_SDT, W_INS, W_DEL}
 
 
 @dataclass
@@ -69,15 +80,17 @@ class ParsedDocument:
 @dataclass
 class ExportReport:
     rewritten: int = 0
+    cleared: int = 0
     untouched: int = 0
-    skipped: list[dict] = field(default_factory=list)
+    links_removed: int = 0
     unknown_anchors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "rewritten": self.rewritten,
+            "cleared": self.cleared,
             "untouched": self.untouched,
-            "skipped": self.skipped,
+            "links_removed": self.links_removed,
             "unknown_anchors": self.unknown_anchors,
         }
 
@@ -222,45 +235,105 @@ def parse(path: Path) -> ParsedDocument:
     return parsed
 
 
-def _set_paragraph_text(paragraph, text: str) -> None:
-    runs = [run for run in paragraph.iterchildren() if run.tag == W_R]
-    if not runs:
-        runs = [OxmlElement("w:r")]
-        paragraph.append(runs[0])
-    for run in runs:
-        for child in list(run):
-            if child.tag in TEXT_NODES:
-                run.remove(child)
-    # 清空后只剩 rPr 的 run 不再承载任何内容，删掉，避免导出件里留一堆空格式壳。
-    for run in runs[1:]:
-        if all(child.tag == W_RPR for child in run):
-            paragraph.remove(run)
+def _paragraph_style(paragraph) -> str:
+    ppr = paragraph.find(W_PPR)
+    node = ppr.find(W_PSTYLE) if ppr is not None else None
+    return node.get(qn("w:val"), "") if node is not None else ""
+
+
+def _clear_paragraph(paragraph) -> bool:
+    removed = False
+    for child in list(paragraph):
+        if child.tag in TEXT_CONTAINERS:
+            paragraph.remove(child)
+            removed = True
+    return removed
+
+
+def _build_rpr(source_run, family: str, size_pt: float | None):
+    """按 OOXML 规定顺序拼一个干净的 rPr：字体、粗斜体、颜色、字号、下划线。"""
+    rpr = OxmlElement("w:rPr")
+    if family:
+        fonts = OxmlElement("w:rFonts")
+        for attribute in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+            fonts.set(qn(attribute), family)
+        rpr.append(fonts)
+    source = source_run.find(W_RPR) if source_run is not None else None
+    if source is not None:
+        for tag in (W_B, W_I, W_COLOR):
+            node = source.find(tag)
+            if node is not None:
+                rpr.append(deepcopy(node))
+    if size_pt:
+        half_points = str(int(round(size_pt * 2)))
+        for tag in ("w:sz", "w:szCs"):
+            node = OxmlElement(tag)
+            node.set(qn("w:val"), half_points)
+            rpr.append(node)
+    if source is not None:
+        node = source.find(W_U)
+        if node is not None:
+            rpr.append(deepcopy(node))
+    return rpr
+
+
+def _replace_paragraph(paragraph, text: str, font: dict | None) -> bool:
+    """整段换成一行译文，返回是否顺带丢掉了超链接。"""
+    had_link = paragraph.find(f".//{W_HYPERLINK}") is not None
+    font = font or {}
+    size_pt = font.get("size_pt")
+    if size_pt and _paragraph_style(paragraph) not in ("", "Normal"):
+        size_pt = None  # 标题等样式段落保留原字号，只换字体
+    source_run = next((run for run in paragraph.iterchildren() if run.tag == W_R), None)
+    rpr = _build_rpr(source_run, font.get("family") or "", size_pt)
+    _clear_paragraph(paragraph)
+    run = OxmlElement("w:r")
+    if len(rpr):
+        run.append(rpr)
     node = OxmlElement("w:t")
     node.text = text
     node.set(XML_SPACE, "preserve")
-    position = 1 if runs[0].find(W_RPR) is not None else 0
-    runs[0].insert(position, node)
+    run.append(node)
+    paragraph.append(run)
+    return had_link
 
 
-def apply(source: Path, destination: Path, texts: dict[str, str]) -> ExportReport:
+def apply(
+    source: Path,
+    destination: Path,
+    texts: dict[str, str],
+    *,
+    font: dict | None = None,
+    clear_untranslated: bool = True,
+) -> ExportReport:
+    """只输出译文。
+
+    有译文的段落整段替换为译文；没有译文的正文与表格段落清空，不留原文；
+    页眉页脚通常不翻译，保留原样。段落样式、编号、表格结构都不动。
+    """
     document = Document(str(source))
     report = ExportReport()
     seen: set[str] = set()
 
     for anchor, kind, element in _walk_blocks(document):
-        if anchor not in texts:
-            report.untouched += 1
+        text = texts.get(anchor)
+        if text is None:
+            if not clear_untranslated or kind in ("header", "footer"):
+                report.untouched += 1
+                continue
+            if not paragraph_text(element).strip():
+                report.untouched += 1
+                continue
+            if element.find(f".//{W_HYPERLINK}") is not None:
+                report.links_removed += 1
+            if _clear_paragraph(element):
+                report.cleared += 1
+            else:
+                report.untouched += 1
             continue
         seen.add(anchor)
-        reason = _blocked_reason(element)
-        if reason:
-            report.skipped.append({"anchor": anchor, "reason": reason})
-            continue
-        text = texts[anchor]
-        if not text.strip():
-            report.untouched += 1
-            continue
-        _set_paragraph_text(element, text)
+        if _replace_paragraph(element, text, font):
+            report.links_removed += 1
         report.rewritten += 1
 
     report.unknown_anchors = sorted(set(texts) - seen)

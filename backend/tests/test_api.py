@@ -84,9 +84,11 @@ def test_full_flow(client: TestClient, sample_docx: Path) -> None:
     body = exported.json()
     assert Path(body["path"]).exists()
     assert body["report"]["rewritten"] == 1
+    assert body["report"]["cleared"] == 6
 
     reparsed = {block.anchor: block.text for block in word.parse(Path(body["path"])).blocks}
     assert reparsed["body/p[2]"] == "Clause 2: pay within 30 days."
+    assert reparsed["body/p[0]"] == ""
 
 
 def test_export_passes_when_every_segment_is_translated(client: TestClient, sample_docx: Path) -> None:
@@ -98,7 +100,18 @@ def test_export_passes_when_every_segment_is_translated(client: TestClient, samp
 
     response = client.post(f"/api/documents/{document['id']}/export")
     assert response.status_code == 200, response.text
-    assert response.json()["report"]["rewritten"] == len(segments)
+    report = response.json()["report"]
+    assert report["rewritten"] == len(segments)
+    assert report["cleared"] == 0
+
+
+def test_export_font_setting(client: TestClient) -> None:
+    response = client.put("/api/settings/export-font", json={"family": "宋体", "size_pt": 12})
+    assert response.status_code == 200, response.text
+    assert client.get("/api/settings").json()["export_font"] == {"family": "宋体", "size_pt": 12}
+
+    assert client.put("/api/settings/export-font", json={"family": "宋体", "size_pt": 100}).status_code == 400
+    assert client.put("/api/settings/export-font", json={"family": "", "size_pt": None}).status_code == 200
 
 
 def test_custom_counting_rule(client: TestClient) -> None:

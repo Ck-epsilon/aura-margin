@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -47,5 +50,23 @@ def sample_docx(tmp_path: Path) -> Path:
     table.cell(1, 1).text = "1,000 元"
 
     document.sections[0].header.paragraphs[0].text = "页眉：保密"
+    document.save(path)
+    return path
+
+
+@pytest.fixture()
+def hyperlink_docx(tmp_path: Path) -> Path:
+    path = tmp_path / "link.docx"
+    document = Document()
+    paragraph = document.add_paragraph("See ")
+    relationship = paragraph.part.relate_to("https://example.com/terms", RT.HYPERLINK, is_external=True)
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), relationship)
+    run = OxmlElement("w:r")
+    text = OxmlElement("w:t")
+    text.text = "our terms"
+    run.append(text)
+    hyperlink.append(run)
+    paragraph._p.append(hyperlink)
     document.save(path)
     return path

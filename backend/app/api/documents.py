@@ -10,6 +10,7 @@ from app.documents import counting
 from app.documents import docx as word_io
 from app.store.db import Database
 from app.store.files import relative_to_root, save_upload
+from app.store.preferences import read_export_font
 
 router = APIRouter()
 
@@ -207,7 +208,7 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
 
     destination = source_path.parent.parent / "output" / f"{source_path.stem}_译文{source_path.suffix}"
     try:
-        report = word_io.apply(source_path, destination, texts)
+        report = word_io.apply(source_path, destination, texts, font=read_export_font(db))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"导出失败：{exc}") from exc
 

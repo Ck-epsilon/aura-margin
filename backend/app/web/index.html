@@ -167,6 +167,9 @@
   details input { margin-top: 8px; }
   details button { margin-top: 8px; width: 100%; }
 
+  .field { display: block; margin-top: 8px; }
+  .field span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
 
@@ -302,6 +305,27 @@
           <button type="button" id="rule-save">保存并切换</button>
         </details>
       </section>
+
+      <section>
+        <h2>导出</h2>
+        <label class="field">
+          <span>译文字体</span>
+          <input id="font-family" list="font-options" placeholder="跟随文档" maxlength="60" />
+        </label>
+        <datalist id="font-options">
+          <option value="宋体"></option>
+          <option value="微软雅黑"></option>
+          <option value="思源宋体"></option>
+          <option value="思源黑体"></option>
+          <option value="等线"></option>
+          <option value="仿宋"></option>
+        </datalist>
+        <label class="field">
+          <span>字号（可选）</span>
+          <input id="font-size" type="number" min="6" max="48" step="0.5" placeholder="跟随文档" />
+        </label>
+        <p class="muted small" style="margin:8px 0 0">留空即跟随文档。字号只作用于正文，标题保留原字号。</p>
+      </section>
     </aside>
 
     <main class="main">
@@ -412,6 +436,9 @@
       select.value = state.rules.some((rule) => rule.id === saved) ? saved : state.defaultRuleId;
       $("rule-vars").textContent = "可用变量：" + data.variables.join("、");
       updateRuleDesc();
+      $("font-family").value = (data.export_font && data.export_font.family) || "";
+      $("font-size").value =
+        data.export_font && data.export_font.size_pt != null ? String(data.export_font.size_pt) : "";
     }
 
     function updateRuleDesc() {
@@ -579,18 +606,18 @@
       try {
         const query = forced ? "?force=true" : "";
         const data = await api(`/api/documents/${state.doc.id}/export${query}`, { method: "POST" });
-        const kept = data.report.untouched;
-        const skipped = data.report.skipped.length;
+        const report = data.report;
         const parts = [`已导出：${data.rel_path}`];
-        if (kept) parts.push(`${kept} 段保留原文`);
-        if (skipped) parts.push(`${skipped} 段跳过`);
-        toast(parts.join("，"), kept || skipped ? "warn" : "ok");
+        if (report.cleared) parts.push(`${report.cleared} 段未译已留空`);
+        if (report.links_removed) parts.push(`${report.links_removed} 段超链接已移除`);
+        if (report.untouched) parts.push(`${report.untouched} 段未动`);
+        toast(parts.join("，"), report.cleared || report.links_removed ? "warn" : "ok");
       } catch (error) {
         if (error.status === 409 && error.detail && !forced) {
           const detail = error.detail;
-          const lines = [`还有 ${detail.untranslated} 段没翻译，导出后这些位置会保留英文。`];
+          const lines = [`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`];
           if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
-          if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，会被跳过并保留原文。`);
+          if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，改写后链接会消失。`);
           lines.push("仍然导出吗？");
           if (window.confirm(lines.join("\n"))) await exportDocument(true);
           return;
@@ -704,6 +731,23 @@
       });
     }
 
+    async function saveExportFont() {
+      const family = $("font-family").value.trim();
+      const raw = $("font-size").value.trim();
+      const size = raw ? Number(raw) : null;
+      try {
+        const saved = await api("/api/settings/export-font", {
+          method: "PUT",
+          body: JSON.stringify({ family, size_pt: size }),
+        });
+        $("font-family").value = saved.family || "";
+        $("font-size").value = saved.size_pt == null ? "" : String(saved.size_pt);
+        toast("导出字体已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function saveRule() {
       const name = $("rule-name").value.trim();
       const formula = $("rule-formula").value.trim();
@@ -741,6 +785,8 @@
         if (file) uploadFile(file);
       });
       $("export-btn").addEventListener("click", () => exportDocument());
+      $("font-family").addEventListener("change", saveExportFont);
+      $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);
       $("rule-select").addEventListener("change", () => {
         localStorage.setItem("aura.rule", $("rule-select").value);
