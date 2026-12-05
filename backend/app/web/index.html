@@ -361,7 +361,12 @@
           const data = await response.json();
           if (data && data.detail) detail = data.detail;
         } catch (error) {}
-        throw new Error(detail);
+        const failure = new Error(
+          typeof detail === "string" ? detail : (detail && detail.message) || "请求失败"
+        );
+        failure.status = response.status;
+        failure.detail = detail;
+        throw failure;
       }
       return response.json();
     }
@@ -566,15 +571,30 @@
       return Number.isFinite(number) ? String(number) : String(value);
     }
 
-    async function exportDocument() {
+    async function exportDocument(force = false) {
       if (!state.doc) return;
+      const forced = force === true;
       const button = $("export-btn");
       button.disabled = true;
       try {
-        const data = await api(`/api/documents/${state.doc.id}/export`, { method: "POST" });
+        const query = forced ? "?force=true" : "";
+        const data = await api(`/api/documents/${state.doc.id}/export${query}`, { method: "POST" });
+        const kept = data.report.untouched;
         const skipped = data.report.skipped.length;
-        toast(`已导出：${data.rel_path}${skipped ? `，${skipped} 段保留原文` : ""}`, skipped ? "warn" : "ok");
+        const parts = [`已导出：${data.rel_path}`];
+        if (kept) parts.push(`${kept} 段保留原文`);
+        if (skipped) parts.push(`${skipped} 段跳过`);
+        toast(parts.join("，"), kept || skipped ? "warn" : "ok");
       } catch (error) {
+        if (error.status === 409 && error.detail && !forced) {
+          const detail = error.detail;
+          const lines = [`还有 ${detail.untranslated} 段没翻译，导出后这些位置会保留英文。`];
+          if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
+          if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，会被跳过并保留原文。`);
+          lines.push("仍然导出吗？");
+          if (window.confirm(lines.join("\n"))) await exportDocument(true);
+          return;
+        }
         toast(error.message, "error");
       } finally {
         button.disabled = false;
@@ -720,7 +740,7 @@
         event.target.value = "";
         if (file) uploadFile(file);
       });
-      $("export-btn").addEventListener("click", exportDocument);
+      $("export-btn").addEventListener("click", () => exportDocument());
       $("rule-save").addEventListener("click", saveRule);
       $("rule-select").addEventListener("change", () => {
         localStorage.setItem("aura.rule", $("rule-select").value);

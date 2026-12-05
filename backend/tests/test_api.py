@@ -72,7 +72,14 @@ def test_full_flow(client: TestClient, sample_docx: Path) -> None:
     assert float(counts["source"]["value"]) > 0
     assert float(counts["target"]["value"]) > 0
 
-    exported = client.post(f"/api/documents/{document['id']}/export")
+    blocked = client.post(f"/api/documents/{document['id']}/export")
+    assert blocked.status_code == 409
+    facts = blocked.json()["detail"]
+    assert facts["translated"] == 1
+    assert facts["untranslated"] == facts["total"] - 1
+    assert facts["risky"] >= 1
+
+    exported = client.post(f"/api/documents/{document['id']}/export?force=true")
     assert exported.status_code == 200, exported.text
     body = exported.json()
     assert Path(body["path"]).exists()
@@ -80,6 +87,18 @@ def test_full_flow(client: TestClient, sample_docx: Path) -> None:
 
     reparsed = {block.anchor: block.text for block in word.parse(Path(body["path"])).blocks}
     assert reparsed["body/p[2]"] == "Clause 2: pay within 30 days."
+
+
+def test_export_passes_when_every_segment_is_translated(client: TestClient, sample_docx: Path) -> None:
+    job = client.post("/api/jobs", json={"title": "全译"}).json()
+    document = upload(client, job["id"], sample_docx).json()["document"]
+    segments = client.get(f"/api/documents/{document['id']}/segments").json()
+    for segment in segments:
+        client.patch(f"/api/segments/{segment['id']}", json={"target_text": f"译文 {segment['seq_index']}"})
+
+    response = client.post(f"/api/documents/{document['id']}/export")
+    assert response.status_code == 200, response.text
+    assert response.json()["report"]["rewritten"] == len(segments)
 
 
 def test_custom_counting_rule(client: TestClient) -> None:

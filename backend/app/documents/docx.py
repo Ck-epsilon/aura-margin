@@ -231,6 +231,10 @@ def _set_paragraph_text(paragraph, text: str) -> None:
         for child in list(run):
             if child.tag in TEXT_NODES:
                 run.remove(child)
+    # 清空后只剩 rPr 的 run 不再承载任何内容，删掉，避免导出件里留一堆空格式壳。
+    for run in runs[1:]:
+        if all(child.tag == W_RPR for child in run):
+            paragraph.remove(run)
     node = OxmlElement("w:t")
     node.text = text
     node.set(XML_SPACE, "preserve")

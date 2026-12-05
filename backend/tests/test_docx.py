@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from docx import Document
+
 from app.documents import docx as word
 
 
@@ -65,6 +67,14 @@ def test_mixed_format_rewrite_keeps_text_and_flags_are_gone(sample_docx: Path, t
     block = next(item for item in word.parse(destination).blocks if item.anchor == "body/p[1]")
     assert block.text == "This Agreement is signed in 2025."
     assert block.mixed_format is False
+
+
+def test_rewrite_removes_leftover_empty_runs(sample_docx: Path, tmp_path: Path) -> None:
+    destination = tmp_path / "out" / "runs.docx"
+    word.apply(sample_docx, destination, {"body/p[1]": "Translated paragraph."})
+
+    paragraph = Document(str(destination)).paragraphs[1]
+    assert [run.text for run in paragraph.runs] == ["Translated paragraph."]
 
 
 def test_table_cell_and_header_rewrite(sample_docx: Path, tmp_path: Path) -> None:

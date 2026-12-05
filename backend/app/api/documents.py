@@ -178,13 +178,22 @@ def update_segment(segment_id: int, payload: SegmentUpdate, request: Request) ->
 
 
 @router.post("/documents/{document_id}/export")
-def export_document(document_id: str, request: Request) -> dict:
+def export_document(document_id: str, request: Request, force: bool = False) -> dict:
     settings = request.app.state.settings
     db: Database = request.app.state.db
     document = document_row(db, document_id)
     source_path = settings.root / document["rel_path"]
     if not source_path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
+
+    try:
+        parsed = word_io.parse(source_path)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
+
+    facts = _document_facts(db, document_id, parsed)
+    if facts["untranslated"] and not force:
+        raise HTTPException(status_code=409, detail=facts)
 
     with db.session() as conn:
         rows = conn.execute(
@@ -206,6 +215,23 @@ def export_document(document_id: str, request: Request) -> dict:
         "path": str(destination),
         "rel_path": relative_to_root(settings, destination),
         "report": report.to_dict(),
+    }
+
+
+def _document_facts(db: Database, document_id: str, parsed: word_io.ParsedDocument) -> dict:
+    """导出前的体检数字：有多少段没翻、多少段格式会合并、多少段会被跳过。"""
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT target_text FROM segments WHERE document_id = ?", (document_id,)
+        ).fetchall()
+    total = len(rows)
+    translated = sum(1 for row in rows if row["target_text"].strip())
+    return {
+        "total": total,
+        "translated": translated,
+        "untranslated": total - translated,
+        "risky": sum(1 for block in parsed.blocks if block.mixed_format),
+        "blocked": sum(1 for block in parsed.blocks if block.blocked_reason),
     }
 
 
