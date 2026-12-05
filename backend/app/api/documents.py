@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core import qa
-from app.core.ingest import IngestError, ingest_docx
+from app.core.ingest import IngestError, ingest_document
 from app.core.util import now_iso
-from app.documents import counting
-from app.documents import docx as word_io
+from app.documents import SUPPORTED_SUFFIXES, counting
+from app.documents import export_document as render_document
+from app.documents import parse_document as parse_any
+from app.documents.common import ParsedDocument
 from app.store.db import Database
 from app.store.files import relative_to_root
 from app.store.preferences import read_export_font
@@ -87,8 +90,8 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
         raise HTTPException(status_code=404, detail="找不到这个任务")
 
     filename = file.filename or "upload.docx"
-    if not filename.lower().endswith(".docx"):
-        raise HTTPException(status_code=400, detail="目前只支持 .docx 文件")
+    if Path(filename).suffix.lower() not in SUPPORTED_SUFFIXES:
+        raise HTTPException(status_code=400, detail="目前只支持 .docx 与 .xlsx 文件")
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="这个文件是空的")
@@ -96,7 +99,7 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
         raise HTTPException(status_code=413, detail="文件超过 80MB，暂时不支持")
 
     try:
-        result = ingest_docx(db, settings, job_id, filename, data)
+        result = ingest_document(db, settings, job_id, filename, data)
     except IngestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -156,7 +159,7 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
 
     try:
-        parsed = word_io.parse(source_path)
+        parsed = parse_any(source_path)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
@@ -176,7 +179,7 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
 
     destination = source_path.parent.parent / "output" / f"{source_path.stem}_译文{source_path.suffix}"
     try:
-        report = word_io.apply(source_path, destination, texts, font=read_export_font(db))
+        report = render_document(source_path, destination, texts, font=read_export_font(db))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"导出失败：{exc}") from exc
 
@@ -187,7 +190,7 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
     }
 
 
-def _document_facts(db: Database, document_id: str, parsed: word_io.ParsedDocument) -> dict:
+def _document_facts(db: Database, document_id: str, parsed: ParsedDocument) -> dict:
     """导出前的体检数字：有多少段没翻、多少段格式会合并、多少段会被跳过。"""
     with db.session() as conn:
         rows = conn.execute(
@@ -213,7 +216,7 @@ def check_document(document_id: str, request: Request) -> dict:
     if not path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
     try:
-        parsed = word_io.parse(path)
+        parsed = parse_any(path)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
@@ -311,7 +314,7 @@ def count_document(document_id: str, request: Request, rule_id: str | None = Non
     if not path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
 
-    parsed = word_io.parse(path)
+    parsed = parse_any(path)
     source_text = "\n".join(block.text for block in parsed.blocks)
     target_text = "\n".join(_target_texts(db, document_id))
     return _count_payload(rule, source_text, target_text)

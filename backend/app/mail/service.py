@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from app.core.clients import ensure_client
-from app.core.ingest import IngestError, ingest_docx
+from app.core.ingest import IngestError, ingest_document
 from app.core.util import new_id, now_iso
+from app.documents import SUPPORTED_SUFFIXES
 from app.mail.parse import ParsedMessage, parse_message
 from app.store.db import Database
 
@@ -43,10 +46,11 @@ def create_job_from_message(db: Database, settings, parsed: ParsedMessage) -> st
             (job_id, title, client_name, client_id, now, now),
         )
     for attachment in parsed.attachments:
-        if not attachment.filename.lower().endswith(".docx"):
+        suffix = Path(attachment.filename).suffix.lower()
+        if suffix not in SUPPORTED_SUFFIXES:
             continue
         try:
-            ingest_docx(db, settings, job_id, attachment.filename, attachment.data)
+            ingest_document(db, settings, job_id, attachment.filename, attachment.data)
         except IngestError:
             continue
     return job_id

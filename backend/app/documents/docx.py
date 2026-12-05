@@ -17,7 +17,6 @@ import hashlib
 import re
 import zipfile
 from copy import deepcopy
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
 
@@ -25,6 +24,8 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from lxml import etree
+
+from app.documents.common import Block, ExportReport, ParsedDocument
 
 W_P = qn("w:p")
 W_TBL = qn("w:tbl")
@@ -59,40 +60,6 @@ TEXT_NODES = {W_T, W_TAB, W_BR, W_CR, W_DELTEXT}
 SKIP_SUBTREES = {W_TXBX, W_DEL, W_INS}
 # 承载可见文字的容器。改写时整体替换，清空时整体移除。
 TEXT_CONTAINERS = {W_R, W_HYPERLINK, W_FLDSIMPLE, W_SDT, W_INS, W_DEL}
-
-
-@dataclass
-class Block:
-    anchor: str
-    kind: str
-    text: str
-    mixed_format: bool
-    blocked_reason: str | None
-
-
-@dataclass
-class ParsedDocument:
-    blocks: list[Block] = field(default_factory=list)
-    flags: list[str] = field(default_factory=list)
-    part_hashes: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass
-class ExportReport:
-    rewritten: int = 0
-    cleared: int = 0
-    untouched: int = 0
-    links_removed: int = 0
-    unknown_anchors: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return {
-            "rewritten": self.rewritten,
-            "cleared": self.cleared,
-            "untouched": self.untouched,
-            "links_removed": self.links_removed,
-            "unknown_anchors": self.unknown_anchors,
-        }
 
 
 def paragraph_text(element) -> str:

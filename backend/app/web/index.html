@@ -539,7 +539,7 @@
     </aside>
 
     <main class="main">
-      <div class="placeholder" id="placeholder">把 .docx 拖进来，或先新建任务</div>
+      <div class="placeholder" id="placeholder">把 .docx / .xlsx 拖进来，或先新建任务</div>
       <div id="workspace" hidden>
         <div class="docbar">
           <div>
@@ -550,14 +550,14 @@
           <div class="spacer"></div>
           <div class="counts" id="counts">—</div>
           <span class="ai-status" id="ai-status"></span>
-          <input type="file" id="file-input" accept=".docx" hidden />
+          <input type="file" id="file-input" accept=".docx,.xlsx" hidden />
           <button type="button" id="ai-btn">AI 翻译</button>
           <button type="button" id="quote-btn">报价</button>
           <button type="button" id="check-btn">交稿检查</button>
           <button type="button" id="payment-btn">收款</button>
           <button type="button" id="reply-btn">回信</button>
           <button type="button" id="replace-btn">替换</button>
-          <button type="button" id="upload-btn">导入 docx</button>
+          <button type="button" id="upload-btn">导入文件</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
         <div class="docs" id="doc-list" hidden></div>
@@ -1035,7 +1035,7 @@
       if (state.job.documents.length) {
         await openDocument(state.job.documents[0].id);
       } else {
-        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，把 .docx 拖进来，或点右上角「导入 docx」。" }));
+        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，把 .docx / .xlsx 拖进来，或点右上角「导入文件」。" }));
       }
     }
 
@@ -1201,9 +1201,9 @@
 
     async function handleDroppedFiles(fileList) {
       const all = Array.from(fileList);
-      const files = all.filter((file) => file.name.toLowerCase().endsWith(".docx"));
+      const files = all.filter((file) => /\.(docx|xlsx)$/i.test(file.name));
       if (!files.length) {
-        toast("只支持 .docx 文件；文件夹请打开后拖里面的文件", "warn");
+        toast("只支持 .docx 与 .xlsx 文件；文件夹请打开后拖里面的文件", "warn");
         return;
       }
       if (!state.job) {

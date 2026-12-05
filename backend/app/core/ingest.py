@@ -1,11 +1,13 @@
-"""把一份 docx 收进任务：落盘、切段、写库。上传接口和邮件建单共用这份逻辑。"""
+"""把一份文档收进任务：落盘、切段、写库。上传接口和邮件建单共用这份逻辑。"""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from app.core.util import new_id, now_iso
-from app.documents import docx as word_io
+from app.documents import SUPPORTED_SUFFIXES, parse_document
+from app.documents.common import Block
 from app.store.db import Database
 from app.store.files import relative_to_root, save_upload
 
@@ -14,7 +16,7 @@ class IngestError(Exception):
     pass
 
 
-def block_note(block: word_io.Block) -> str | None:
+def block_note(block: Block) -> str | None:
     if block.blocked_reason:
         return f"{block.blocked_reason}，交稿时保留原文"
     if block.mixed_format:
@@ -22,10 +24,14 @@ def block_note(block: word_io.Block) -> str | None:
     return None
 
 
-def ingest_docx(db: Database, settings, job_id: str, filename: str, data: bytes) -> dict:
+def ingest_document(db: Database, settings, job_id: str, filename: str, data: bytes) -> dict:
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise IngestError("目前只支持 .docx 与 .xlsx 文件")
+
     path = save_upload(settings, job_id, filename, data)
     try:
-        parsed = word_io.parse(path)
+        parsed = parse_document(path)
     except Exception as exc:
         path.unlink(missing_ok=True)
         raise IngestError("这个文档打不开，可能已损坏或被加密") from exc
@@ -35,12 +41,13 @@ def ingest_docx(db: Database, settings, job_id: str, filename: str, data: bytes)
     with db.session() as conn:
         conn.execute(
             "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags, created_at)"
-            " VALUES (?, ?, 'source', ?, ?, 'docx', ?, ?)",
+            " VALUES (?, ?, 'source', ?, ?, ?, ?, ?)",
             (
                 document_id,
                 job_id,
                 path.name,
                 relative_to_root(settings, path),
+                suffix.lstrip("."),
                 json.dumps(parsed.flags, ensure_ascii=False),
                 now,
             ),
