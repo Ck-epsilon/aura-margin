@@ -27,7 +27,7 @@ def block_note(block: Block) -> str | None:
 def ingest_document(db: Database, settings, job_id: str, filename: str, data: bytes) -> dict:
     suffix = Path(filename).suffix.lower()
     if suffix not in SUPPORTED_SUFFIXES:
-        raise IngestError("目前只支持 .docx 与 .xlsx 文件")
+        raise IngestError("目前只支持 .docx / .xlsx / .pptx 文件")
 
     path = save_upload(settings, job_id, filename, data)
     try:

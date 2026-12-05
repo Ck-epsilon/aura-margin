@@ -91,7 +91,7 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
 
     filename = file.filename or "upload.docx"
     if Path(filename).suffix.lower() not in SUPPORTED_SUFFIXES:
-        raise HTTPException(status_code=400, detail="目前只支持 .docx 与 .xlsx 文件")
+        raise HTTPException(status_code=400, detail="目前只支持 .docx / .xlsx / .pptx 文件")
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="这个文件是空的")

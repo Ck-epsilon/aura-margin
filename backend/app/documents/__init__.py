@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.documents import docx as docx_io
+from app.documents import pptx as pptx_io
 from app.documents import xlsx as xlsx_io
 from app.documents.common import Block, ExportReport, ParsedDocument
 
@@ -21,8 +22,8 @@ __all__ = [
     "format_flags",
 ]
 
-SUPPORTED_SUFFIXES = {".docx", ".xlsx"}
-EXPORT_SUFFIXES = {".docx", ".xlsx"}
+SUPPORTED_SUFFIXES = {".docx", ".xlsx", ".pptx"}
+EXPORT_SUFFIXES = {".docx", ".xlsx", ".pptx"}
 
 
 def parse_document(path: Path) -> ParsedDocument:
@@ -33,6 +34,8 @@ def parse_document(path: Path) -> ParsedDocument:
         parsed = xlsx_io.parse(path)
         parsed.flags = xlsx_io.workbook_flags(path)
         return parsed
+    if suffix == ".pptx":
+        return pptx_io.parse(path)
     raise ValueError("暂不支持这种文件格式")
 
 
@@ -54,4 +57,6 @@ def export_document(
         return docx_io.apply(source, destination, texts, font=font)
     if suffix == ".xlsx":
         return xlsx_io.apply(source, destination, texts, font=font)
+    if suffix == ".pptx":
+        return pptx_io.apply(source, destination, texts, font=font)
     raise ValueError("这种格式暂不支持导出")
