@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -222,7 +223,82 @@ def check_document(document_id: str, request: Request) -> dict:
             (document_id,),
         ).fetchall()
     flags = json.loads(document["flags"] or "[]")
-    return qa.check(parsed.blocks, [dict(row) for row in rows], flags)
+    with db.session() as conn:
+        terms = [dict(row) for row in conn.execute("SELECT * FROM glossary ORDER BY source_term")]
+    return qa.check(parsed.blocks, [dict(row) for row in rows], flags, terms)
+
+
+class ReplaceRequest(BaseModel):
+    find: str = Field(min_length=1, max_length=200)
+    replace: str = Field(default="", max_length=200)
+    case_sensitive: bool = False
+    dry_run: bool = True
+
+
+@router.post("/documents/{document_id}/replace")
+def replace_in_document(document_id: str, payload: ReplaceRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    document_row(db, document_id)
+    needle = payload.find if payload.case_sensitive else payload.find.lower()
+
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT id, anchor, seq_index, target_text FROM segments"
+            " WHERE document_id = ? ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+
+    matches = []
+    total = 0
+    for row in rows:
+        text = row["target_text"] or ""
+        if not text:
+            continue
+        haystack = text if payload.case_sensitive else text.lower()
+        count = haystack.count(needle)
+        if not count:
+            continue
+        if payload.case_sensitive:
+            updated = text.replace(payload.find, payload.replace)
+        else:
+            updated = re.sub(re.escape(payload.find), payload.replace, text, flags=re.IGNORECASE)
+        total += count
+        matches.append(
+            {
+                "segment_id": row["id"],
+                "anchor": row["anchor"],
+                "before": text,
+                "after": updated,
+                "count": count,
+            }
+        )
+
+    if payload.dry_run:
+        return {
+            "dry_run": True,
+            "count": total,
+            "segments": len(matches),
+            "matches": matches[:20],
+        }
+
+    now = now_iso()
+    with db.session() as conn:
+        for match in matches:
+            revision_no = conn.execute(
+                "SELECT COALESCE(MAX(revision_no), 0) + 1 AS value FROM segment_revisions"
+                " WHERE segment_id = ?",
+                (match["segment_id"],),
+            ).fetchone()["value"]
+            conn.execute(
+                "UPDATE segments SET target_text = ?, updated_at = ? WHERE id = ?",
+                (match["after"], now, match["segment_id"]),
+            )
+            conn.execute(
+                "INSERT INTO segment_revisions (segment_id, revision_no, text, origin, created_at)"
+                " VALUES (?, ?, ?, 'replace-all', ?)",
+                (match["segment_id"], revision_no, match["after"], now),
+            )
+    return {"dry_run": False, "count": total, "segments": len(matches)}
 
 
 @router.get("/documents/{document_id}/count")

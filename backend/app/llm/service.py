@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 
+from app.core.assets import match_query, query_term
 from app.core.util import now_iso
 from app.llm.gateway import LlmError, LlmGateway
 from app.llm.prompt import build_messages
@@ -70,6 +72,34 @@ def _cache_key(model: str, messages: list[dict]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def reference_context(db: Database, source_text: str) -> tuple[list[tuple[str, str]], str]:
+    """从老底里取两条参考译法和一段文风样本；没有就返回空。"""
+    references: list[tuple[str, str]] = []
+    term = query_term(source_text)
+    if term:
+        match = match_query(term)
+        if match:
+            try:
+                with db.session() as conn:
+                    rows = conn.execute(
+                        "SELECT a.source_text, a.target_text, bm25(assets_fts) AS rank"
+                        " FROM assets_fts JOIN assets a ON a.id = assets_fts.rowid"
+                        " WHERE assets_fts MATCH ? AND a.target_text <> ''"
+                        " ORDER BY rank LIMIT 2",
+                        (match,),
+                    ).fetchall()
+                references = [
+                    (row["source_text"][:160], row["target_text"][:160]) for row in rows
+                ]
+            except sqlite3.OperationalError:
+                references = []
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT source_text FROM assets WHERE tier = 'TIER3' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    return references, (row["source_text"][:400] if row else "")
+
+
 def translate_text(
     db: Database,
     gateway: LlmGateway,
@@ -80,14 +110,19 @@ def translate_text(
     source_lang: str = "en",
     target_lang: str = "zh",
     temperature: float = 0.2,
+    glossary: list[tuple[str, str]] | None = None,
 ) -> tuple[str, bool]:
     """返回（译文，是否命中缓存）。同样的提示词不重复花钱。"""
+    references, style = reference_context(db, source_text)
     messages = build_messages(
         source_text=source_text,
         before=before,
         after=after,
         source_lang=source_lang,
         target_lang=target_lang,
+        glossary=glossary,
+        references=references,
+        style=style,
     )
     cache_key = _cache_key(gateway.model, messages)
     with db.session() as conn:

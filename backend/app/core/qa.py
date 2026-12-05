@@ -21,6 +21,7 @@ KIND_LABELS = {
     "same_as_source": "疑漏译",
     "number": "数字",
     "inconsistent": "一致性",
+    "glossary": "术语",
     "format": "格式",
     "document": "文档",
 }
@@ -55,7 +56,7 @@ def _issue(kind: str, severity: str, segment: dict | None, message: str, **extra
     }
 
 
-def check(blocks, segments: list[dict], flags: list[str]) -> dict:
+def check(blocks, segments: list[dict], flags: list[str], glossary: list[dict] | None = None) -> dict:
     block_map = {block.anchor: block for block in blocks}
     issues: list[dict] = []
 
@@ -139,6 +140,30 @@ def check(blocks, segments: list[dict], flags: list[str]) -> dict:
                 )
                 inconsistent_count += 1
 
+    glossary_count = 0
+    terms = [term for term in (glossary or []) if term.get("source_term") and term.get("target_term")]
+    if terms:
+        for segment in segments:
+            source = segment["source_text"].lower()
+            target = segment["target_text"]
+            if not target.strip():
+                continue
+            for term in terms:
+                key = term["source_term"].strip().lower()
+                if not key or key not in source:
+                    continue
+                if term["target_term"] not in target:
+                    issues.append(
+                        _issue(
+                            "glossary",
+                            "warning",
+                            segment,
+                            f"术语「{term['source_term']}」应译为「{term['target_term']}」",
+                        )
+                    )
+                    glossary_count += 1
+                    break
+
     format_count = 0
     for segment in segments:
         block = block_map.get(segment["anchor"])
@@ -163,6 +188,7 @@ def check(blocks, segments: list[dict], flags: list[str]) -> dict:
         "same_as_source": len(duplicated),
         "number": number_count,
         "inconsistent": inconsistent_count,
+        "glossary": glossary_count,
         "format": format_count,
         "document": len(flags),
     }

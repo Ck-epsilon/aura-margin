@@ -17,6 +17,17 @@ class BatchRequest(BaseModel):
     limit: int = Field(default=5, ge=1, le=5)
 
 
+def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
+    lower = source_text.lower()
+    with db.session() as conn:
+        rows = conn.execute("SELECT source_term, target_term FROM glossary").fetchall()
+    return [
+        (row["source_term"], row["target_term"])
+        for row in rows
+        if row["source_term"].strip().lower() in lower
+    ]
+
+
 def _context(conn, document_id: str, seq_index: int) -> tuple[str, str]:
     before = conn.execute(
         "SELECT source_text FROM segments WHERE document_id = ? AND seq_index < ?"
@@ -68,6 +79,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             after=after,
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
+            glossary=_glossary_for(db, row["source_text"]),
         )
     except LlmError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -117,6 +129,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
                 after=after,
                 source_lang=document["source_lang"],
                 target_lang=document["target_lang"],
+                glossary=_glossary_for(db, row["source_text"]),
             )
         except LlmError as exc:
             errors.append({"anchor": row["anchor"], "message": str(exc)})

@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 from app.api import assets as assets_api
 from app.api import clients as clients_api
 from app.api import documents as documents_api
+from app.api import glossary as glossary_api
 from app.api import health as health_api
 from app.api import jobs as jobs_api
 from app.api import ledger as ledger_api
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         assets_api,
         ledger_api,
         mail_api,
+        glossary_api,
     ):
         app.include_router(module.router, prefix="/api")
 

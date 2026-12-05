@@ -226,6 +226,15 @@
     border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
+  .term-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
 
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -417,6 +426,7 @@
     <div class="spacer"></div>
     <button type="button" id="assets-btn">老底</button>
     <button type="button" id="ledger-btn">账本</button>
+    <button type="button" id="glossary-btn">术语</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -546,6 +556,7 @@
           <button type="button" id="check-btn">交稿检查</button>
           <button type="button" id="payment-btn">收款</button>
           <button type="button" id="reply-btn">回信</button>
+          <button type="button" id="replace-btn">替换</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
@@ -580,6 +591,30 @@
             <option value="24h">24 小时</option>
           </select>
         </label>
+        <details id="rule-editor">
+          <summary>编辑这条规则</summary>
+          <label class="field"><span>名称</span><input id="prule-name" maxlength="80" /></label>
+          <div class="row">
+            <input id="prule-price" type="number" step="0.01" placeholder="单价（元）" />
+            <input id="prule-min" type="number" step="0.01" placeholder="起步价（元）" />
+          </div>
+          <div class="row">
+            <select id="prule-unit">
+              <option value="per_1k_words">每千字</option>
+              <option value="per_word">每词</option>
+              <option value="per_page">每页</option>
+              <option value="flat">整单</option>
+            </select>
+            <input id="prule-currency" maxlength="3" placeholder="CNY" style="width:80px" />
+            <input id="prule-days" type="number" min="0" max="365" placeholder="账期" style="width:90px" />
+          </div>
+          <div class="row">
+            <input id="prule-24h" type="number" step="0.1" placeholder="24h 系数" />
+            <input id="prule-48h" type="number" step="0.1" placeholder="48h 系数" />
+            <input id="prule-format" type="number" step="0.01" placeholder="排版附加率" />
+          </div>
+          <button type="button" id="prule-save">保存规则</button>
+        </details>
         <div class="quote-summary" id="quote-summary">—</div>
         <div class="quote-actions">
           <button type="button" class="primary" id="quote-save">保存报价</button>
@@ -658,6 +693,45 @@
         <label class="field"><span>正文</span><textarea id="reply-body" rows="6"></textarea></label>
         <label class="field"><span><input type="checkbox" id="reply-attach" checked style="width:auto" /> 附上导出的译文</span></label>
         <div class="row"><button type="button" class="primary" id="reply-send">发送</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="glossary-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>术语</strong>
+        <button type="button" class="ghost" id="glossary-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <div class="row">
+          <input id="term-source" placeholder="原文词，如 payment" maxlength="100" />
+          <input id="term-target" placeholder="规定译法，如 付款" maxlength="100" />
+          <button type="button" class="primary" id="term-save">保存</button>
+        </div>
+        <div id="term-list" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="replace-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>批量替换</strong>
+        <button type="button" class="ghost" id="replace-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <div class="row">
+          <input id="replace-find" placeholder="查找" maxlength="200" />
+          <input id="replace-with" placeholder="替换为" maxlength="200" />
+        </div>
+        <label class="field"><span><input type="checkbox" id="replace-case" style="width:auto" /> 区分大小写</span></label>
+        <div class="row">
+          <button type="button" id="replace-preview">预览</button>
+          <button type="button" class="primary" id="replace-apply">全部替换</button>
+        </div>
+        <p class="muted small" id="replace-status" style="margin:8px 0"></p>
+        <div id="replace-list"></div>
       </div>
     </div>
   </div>
@@ -1269,6 +1343,7 @@
     function openQuote() {
       if (!state.job) return;
       $("quote-sheet").hidden = false;
+      fillRuleEditor();
       previewQuote();
     }
 
@@ -1432,6 +1507,7 @@
       if (summary.same_as_source) parts.push(`疑漏译 ${summary.same_as_source}`);
       if (summary.number) parts.push(`数字 ${summary.number}`);
       if (summary.inconsistent) parts.push(`一致性 ${summary.inconsistent}`);
+      if (summary.glossary) parts.push(`术语 ${summary.glossary}`);
       if (summary.format) parts.push(`格式 ${summary.format}`);
       if (summary.document) parts.push(`文档 ${summary.document}`);
       $("check-summary").textContent = parts.length
@@ -1781,6 +1857,148 @@
       }
     }
 
+    async function openGlossary() {
+      $("glossary-sheet").hidden = false;
+      await loadTerms();
+    }
+
+    async function loadTerms() {
+      const list = $("term-list");
+      try {
+        const terms = await api("/api/glossary");
+        if (!terms.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有术语。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...terms.map((term) =>
+            el("div", { class: "term-row" },
+              el("span", { text: `${term.source_term} → ${term.target_term}` }),
+              el("button", { type: "button", class: "mini", onclick: () => deleteTerm(term) }, "删除")
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function saveTerm() {
+      const source = $("term-source").value.trim();
+      const target = $("term-target").value.trim();
+      if (!source || !target) {
+        toast("原文和译法都要填", "warn");
+        return;
+      }
+      try {
+        await api("/api/glossary", {
+          method: "PUT",
+          body: JSON.stringify({ source_term: source, target_term: target }),
+        });
+        $("term-source").value = "";
+        $("term-target").value = "";
+        toast("术语已保存", "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deleteTerm(term) {
+      try {
+        await api(`/api/glossary/${term.id}`, { method: "DELETE" });
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function openReplace() {
+      if (!state.doc) return;
+      $("replace-sheet").hidden = false;
+      $("replace-status").textContent = "";
+      $("replace-list").replaceChildren();
+    }
+
+    async function runReplace(dryRun) {
+      if (!state.doc) return;
+      const find = $("replace-find").value;
+      if (!find) {
+        toast("先填查找内容", "warn");
+        return;
+      }
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/replace`, {
+          method: "POST",
+          body: JSON.stringify({
+            find,
+            replace: $("replace-with").value,
+            case_sensitive: $("replace-case").checked,
+            dry_run: dryRun,
+          }),
+        });
+        if (dryRun) {
+          $("replace-status").textContent = `命中 ${data.count} 处，涉及 ${data.segments} 段`;
+          $("replace-list").replaceChildren(
+            ...data.matches.map((match) =>
+              el("div", { class: "asset-row" },
+                el("div", { class: "tgt", text: match.before.slice(0, 90) }),
+                el("div", { class: "src", text: match.after.slice(0, 90) })
+              )
+            )
+          );
+        } else {
+          $("replace-status").textContent = `已替换 ${data.count} 处，涉及 ${data.segments} 段`;
+          $("replace-list").replaceChildren();
+          toast(`替换了 ${data.segments} 段`, "ok");
+          await openDocument(state.doc.id);
+          await loadCount();
+        }
+      } catch (error) {
+        $("replace-status").textContent = error.message;
+      }
+    }
+
+    function fillRuleEditor() {
+      const rule = state.pricingRules.find((item) => item.id === $("quote-rule").value);
+      if (!rule) return;
+      $("prule-name").value = rule.name || "";
+      $("prule-price").value = (rule.unit_price_cents / 100).toFixed(2);
+      $("prule-min").value = (rule.min_charge_cents / 100).toFixed(2);
+      $("prule-unit").value = rule.unit_type || "per_1k_words";
+      $("prule-currency").value = rule.currency || "CNY";
+      $("prule-days").value = rule.payment_days ?? 30;
+      $("prule-24h").value = rule.urgent_24h_multiplier ?? 1.5;
+      $("prule-48h").value = rule.urgent_48h_multiplier ?? 1.3;
+      $("prule-format").value = rule.format_surcharge_rate ?? 0;
+    }
+
+    async function savePricingRule() {
+      const rule = state.pricingRules.find((item) => item.id === $("quote-rule").value);
+      if (!rule) return;
+      const payload = {
+        name: $("prule-name").value.trim() || rule.name,
+        currency: ($("prule-currency").value || "CNY").toUpperCase(),
+        unit_type: $("prule-unit").value,
+        unit_price_cents: Math.round(Number($("prule-price").value) * 100) || 0,
+        min_charge_cents: Math.round(Number($("prule-min").value) * 100) || 0,
+        payment_days: Number($("prule-days").value) || 0,
+        urgent_24h_multiplier: Number($("prule-24h").value) || 1.5,
+        urgent_48h_multiplier: Number($("prule-48h").value) || 1.3,
+        format_surcharge_rate: Number($("prule-format").value) || 0,
+        is_default: Boolean(rule.is_default),
+      };
+      try {
+        await api(`/api/pricing-rules/${rule.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast("规则已保存", "ok");
+        await loadSettings();
+        fillRuleEditor();
+        previewQuote();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -1796,7 +2014,10 @@
       $("quote-close").addEventListener("click", () => {
         $("quote-sheet").hidden = true;
       });
-      $("quote-rule").addEventListener("change", () => previewQuote());
+      $("quote-rule").addEventListener("change", () => {
+        fillRuleEditor();
+        previewQuote();
+      });
       $("quote-urgency").addEventListener("change", () => previewQuote());
       $("quote-save").addEventListener("click", () => saveQuote());
       $("quote-copy").addEventListener("click", () => copyQuote());
@@ -1832,6 +2053,18 @@
         $("reply-sheet").hidden = true;
       });
       $("reply-send").addEventListener("click", () => sendReply());
+      $("glossary-btn").addEventListener("click", () => openGlossary());
+      $("glossary-close").addEventListener("click", () => {
+        $("glossary-sheet").hidden = true;
+      });
+      $("term-save").addEventListener("click", () => saveTerm());
+      $("replace-btn").addEventListener("click", () => openReplace());
+      $("replace-close").addEventListener("click", () => {
+        $("replace-sheet").hidden = true;
+      });
+      $("replace-preview").addEventListener("click", () => runReplace(true));
+      $("replace-apply").addEventListener("click", () => runReplace(false));
+      $("prule-save").addEventListener("click", () => savePricingRule());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);

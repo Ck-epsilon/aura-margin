@@ -72,6 +72,18 @@ def match_query(query: str) -> str | None:
     return " ".join(terms) or None
 
 
+def query_term(text: str) -> str | None:
+    """从一段原文里挑一个最适合拿去检索的片段：最长的中文串，或最长的英文词。"""
+    runs = HAN_RUN_RE.findall(text or "")
+    best = max(runs, key=len) if runs else ""
+    if len(best) >= 2:
+        return best[:8]
+    words = [word for word in LATIN_WORD_RE.findall(text or "") if len(word) >= 4]
+    if words:
+        return max(words, key=len)
+    return None
+
+
 def normalized_stem(stem: str) -> str:
     value = stem.lower()
     value = LANG_TOKENS.sub(" ", value)
