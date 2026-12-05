@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core.clients import ensure_client
 from app.core.util import new_id, now_iso
 from app.store.db import Database
 
@@ -33,14 +34,16 @@ def create_job(payload: JobCreate, request: Request) -> dict:
     db: Database = request.app.state.db
     job_id = new_id("job")
     now = now_iso()
+    client_id = ensure_client(db, payload.client_name)
     with db.session() as conn:
         conn.execute(
-            "INSERT INTO jobs (id, title, client_name, status, source_lang, target_lang, created_at, updated_at)"
-            " VALUES (?, ?, ?, 'NEW_INQUIRY', ?, ?, ?, ?)",
+            "INSERT INTO jobs (id, title, client_name, client_id, status, source_lang, target_lang,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, 'NEW_INQUIRY', ?, ?, ?, ?)",
             (
                 job_id,
                 payload.title.strip(),
                 payload.client_name.strip(),
+                client_id,
                 payload.source_lang,
                 payload.target_lang,
                 now,

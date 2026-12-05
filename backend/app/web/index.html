@@ -250,6 +250,56 @@
   .toast.error { background: var(--danger); color: #fff; }
   .toast.warn { background: var(--warn); color: #fff; }
 
+  .doc-client { margin-top: 2px; font-size: 12px; color: var(--muted); }
+
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, .32);
+  }
+  html[data-theme="dark"] .sheet { background: rgba(0, 0, 0, .62); }
+  .sheet-panel {
+    width: min(560px, 92vw);
+    max-height: 86vh;
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sheet-body { padding: 16px 18px 20px; }
+  .ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .quote-summary {
+    margin: 12px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-variant-numeric: tabular-nums;
+  }
+  .quote-summary strong { font-size: 20px; letter-spacing: -.01em; }
+  .quote-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .quote-text {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font: 13px/1.7 var(--font);
+    white-space: pre-wrap;
+    color: var(--text);
+  }
+
   .drop-zone {
     position: fixed;
     inset: 0;
@@ -334,11 +384,13 @@
         <div class="docbar">
           <div>
             <div class="doc-name" id="doc-name"></div>
+            <div class="doc-client" id="doc-client" hidden></div>
             <div class="flags" id="doc-flags"></div>
           </div>
           <div class="spacer"></div>
           <div class="counts" id="counts">—</div>
           <input type="file" id="file-input" accept=".docx" hidden />
+          <button type="button" id="quote-btn">报价</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
@@ -354,12 +406,42 @@
     </div>
   </div>
 
+  <div class="sheet" id="quote-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>报价</strong>
+        <button type="button" class="ghost" id="quote-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field">
+          <span>计费规则</span>
+          <select id="quote-rule"></select>
+        </label>
+        <label class="field">
+          <span>加急</span>
+          <select id="quote-urgency">
+            <option value="normal">不加急</option>
+            <option value="48h">48 小时</option>
+            <option value="24h">24 小时</option>
+          </select>
+        </label>
+        <div class="quote-summary" id="quote-summary">—</div>
+        <div class="quote-actions">
+          <button type="button" class="primary" id="quote-save">保存报价</button>
+          <button type="button" id="quote-copy">复制话术</button>
+        </div>
+        <pre class="quote-text" id="quote-text"></pre>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
   <script>
     const studio = window.__STUDIO__;
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, countTimer: null };
+    const UNIT_NAMES = { per_1k_words: "千字", per_word: "词", per_page: "页", flat: "整单" };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null };
 
     const $ = (id) => document.getElementById(id);
 
@@ -439,6 +521,18 @@
       $("font-family").value = (data.export_font && data.export_font.family) || "";
       $("font-size").value =
         data.export_font && data.export_font.size_pt != null ? String(data.export_font.size_pt) : "";
+
+      state.pricingRules = await api("/api/pricing-rules");
+      $("quote-rule").replaceChildren(
+        ...state.pricingRules.map((rule) =>
+          el("option", {
+            value: rule.id,
+            text: `${rule.name} · ¥${(rule.unit_price_cents / 100).toFixed(2)}/${UNIT_NAMES[rule.unit_type] || ""}`,
+          })
+        )
+      );
+      const preferred = state.pricingRules.find((rule) => rule.is_default) || state.pricingRules[0];
+      if (preferred) $("quote-rule").value = preferred.id;
     }
 
     function updateRuleDesc() {
@@ -490,6 +584,8 @@
       state.job = await api(`/api/jobs/${jobId}`);
       state.doc = null;
       state.segments = [];
+      state.quotePreview = null;
+      $("quote-sheet").hidden = true;
       renderJobs();
       $("placeholder").hidden = true;
       $("workspace").hidden = false;
@@ -498,6 +594,7 @@
       $("segment-list").replaceChildren();
       $("counts").textContent = "—";
       renderDocs();
+      loadClientCard();
       if (state.job.documents.length) {
         await openDocument(state.job.documents[0].id);
       } else {
@@ -774,6 +871,89 @@
       }
     }
 
+    async function loadClientCard() {
+      const node = $("doc-client");
+      if (!state.job || !state.job.client_id) {
+        node.hidden = true;
+        node.textContent = "";
+        return;
+      }
+      try {
+        const client = await api(`/api/clients/${state.job.client_id}`);
+        const total = (client.quoted_total_cents / 100).toFixed(2);
+        const unit = UNIT_NAMES[client.avg_unit_type] || "";
+        const price = client.avg_unit_price_cents
+          ? `常用单价 ¥${(client.avg_unit_price_cents / 100).toFixed(2)}${unit ? "/" + unit : ""}`
+          : "还没报过价";
+        node.textContent = `客户 ${client.name} · ${client.order_count} 单 · 累计报价 ¥${total} · ${price}`;
+        node.hidden = false;
+      } catch (error) {
+        node.hidden = true;
+      }
+    }
+
+    function openQuote() {
+      if (!state.job) return;
+      $("quote-sheet").hidden = false;
+      previewQuote();
+    }
+
+    async function previewQuote() {
+      if (!state.job) return;
+      const ruleId = $("quote-rule").value;
+      if (!ruleId) return;
+      $("quote-summary").textContent = "计算中…";
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/quote/preview`, {
+          method: "POST",
+          body: JSON.stringify({ rule_id: ruleId, urgency: $("quote-urgency").value }),
+        });
+        state.quotePreview = data;
+        const quote = data.quote;
+        const note = quote.min_charge_applied ? " · 已按起步价" : "";
+        $("quote-summary").replaceChildren(
+          el("strong", { text: data.amount_text }),
+          el("div", {
+            class: "muted small",
+            text: `${quote.count_label} ${Number(quote.units).toLocaleString()} · ${data.rule.name}${note}`,
+          })
+        );
+        $("quote-text").textContent = data.text;
+      } catch (error) {
+        $("quote-summary").textContent = error.message;
+        $("quote-text").textContent = "";
+        state.quotePreview = null;
+      }
+    }
+
+    async function saveQuote() {
+      if (!state.job || !state.quotePreview) return;
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/quotes`, {
+          method: "POST",
+          body: JSON.stringify({
+            rule_id: $("quote-rule").value,
+            urgency: $("quote-urgency").value,
+          }),
+        });
+        toast(`已保存第 ${data.version} 版报价 ${data.amount_text}`, "ok");
+        loadClientCard();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function copyQuote() {
+      const text = $("quote-text").textContent;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("话术已复制", "ok");
+      } catch (error) {
+        toast("浏览器不允许写剪贴板，手动选中复制吧", "warn");
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -785,6 +965,14 @@
         if (file) uploadFile(file);
       });
       $("export-btn").addEventListener("click", () => exportDocument());
+      $("quote-btn").addEventListener("click", () => openQuote());
+      $("quote-close").addEventListener("click", () => {
+        $("quote-sheet").hidden = true;
+      });
+      $("quote-rule").addEventListener("change", () => previewQuote());
+      $("quote-urgency").addEventListener("change", () => previewQuote());
+      $("quote-save").addEventListener("click", () => saveQuote());
+      $("quote-copy").addEventListener("click", () => copyQuote());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);

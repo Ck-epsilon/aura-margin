@@ -3,14 +3,16 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
+from app.api import clients as clients_api
 from app.api import documents as documents_api
 from app.api import health as health_api
 from app.api import jobs as jobs_api
+from app.api import pricing as pricing_api
 from app.api import settings as settings_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
 from app.security import LocalGuard
 from app.store.db import Database
-from app.store.seed import seed_rules
+from app.store.seed import seed_pricing, seed_rules
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,6 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     database = Database(settings.db_path)
     database.migrate()
     seed_rules(database)
+    seed_pricing(database)
 
     app = FastAPI(
         title=APP_NAME,
@@ -31,7 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = database
 
     app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
-    for module in (health_api, jobs_api, documents_api, settings_api):
+    for module in (health_api, jobs_api, documents_api, settings_api, clients_api, pricing_api):
         app.include_router(module.router, prefix="/api")
 
     @app.get("/", response_class=HTMLResponse)

@@ -55,6 +55,24 @@ def sample_docx(tmp_path: Path) -> Path:
 
 
 @pytest.fixture()
+def upload_doc(client: TestClient):
+    def _upload(job_id: str, path: Path):
+        with path.open("rb") as handle:
+            return client.post(
+                f"/api/jobs/{job_id}/documents",
+                files={
+                    "file": (
+                        path.name,
+                        handle,
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    )
+                },
+            )
+
+    return _upload
+
+
+@pytest.fixture()
 def hyperlink_docx(tmp_path: Path) -> Path:
     path = tmp_path / "link.docx"
     document = Document()
