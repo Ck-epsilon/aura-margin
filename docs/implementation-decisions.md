@@ -122,10 +122,11 @@ docs/
 | D1 段落锚点 + 包级回写 | 已实现 | `app/documents/docx.py`；导出件只有 `word/document.xml` 变化 |
 | D2 双字切分 + FTS5 | 已实现 | `app/core/assets.py`、`assets_fts`；两字中文词可检索 |
 | D3 整数分 + 双时点汇率 | 已实现 | `app/core/ledger.py`、`payments.fx_rate_to_cny` |
-| D4 状态机 | 部分实现 | 主链 NEW_INQUIRY → DELIVERED_UNPAID → SETTLED 可走；返修、取消、坏账核销未做 |
+| D4 状态机 | 已实现 | 主链 + 返修 / 取消 / 坏账核销；`job_events` 留流水 |
 | D5 统一 operation 撤销 | 未实现 | 批次撤回与批量替换各自留痕，没有统一操作记录 |
-| D6 迁移与备份 | 部分实现 | 迁移可用（8 个版本）；一键备份、启动健康检查未做 |
+| D6 迁移与备份 | 已实现 | 10 个迁移版本；`VACUUM INTO` 备份 + 启动健康检查 |
 | D7 本地服务安全 | 已实现 | token + Host/Origin 校验，有测试覆盖 401/403 |
-| D8 持久任务队列 | 未实现 | AI 批量与老底导入都是同步执行，进程崩了要重来 |
+| D8 持久任务队列 | 部分实现 | 邮件轮询上了后台线程；AI 批量与老底导入仍是同步执行 |
+| 多格式 | 已实现 | docx / xlsx / pptx 可回写；pdf 只读（提取 + 计字数） |
 
 验收入口：`backend/tests/test_acceptance.py`，一条测试覆盖「来信 → 建单 → 报价 → 翻译 → 检查 → 导出 → 回信 → 交稿 → 收款 → 应收清零」。
