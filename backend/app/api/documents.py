@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.core import qa
 from app.core.ingest import IngestError, ingest_document
 from app.core.util import now_iso
-from app.documents import SUPPORTED_SUFFIXES, counting
+from app.documents import INGEST_SUFFIXES, counting
 from app.documents import export_document as render_document
 from app.documents import parse_document as parse_any
 from app.documents.common import ParsedDocument
@@ -90,8 +90,8 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
         raise HTTPException(status_code=404, detail="找不到这个任务")
 
     filename = file.filename or "upload.docx"
-    if Path(filename).suffix.lower() not in SUPPORTED_SUFFIXES:
-        raise HTTPException(status_code=400, detail="目前只支持 .docx / .xlsx / .pptx 文件")
+    if Path(filename).suffix.lower() not in INGEST_SUFFIXES:
+        raise HTTPException(status_code=400, detail="目前只支持 .docx / .xlsx / .pptx / .pdf 文件")
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="这个文件是空的")
@@ -180,6 +180,8 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
     destination = source_path.parent.parent / "output" / f"{source_path.stem}_译文{source_path.suffix}"
     try:
         report = render_document(source_path, destination, texts, font=read_export_font(db))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"导出失败：{exc}") from exc
 

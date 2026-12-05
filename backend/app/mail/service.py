@@ -7,7 +7,7 @@ from pathlib import Path
 from app.core.clients import ensure_client
 from app.core.ingest import IngestError, ingest_document
 from app.core.util import new_id, now_iso
-from app.documents import SUPPORTED_SUFFIXES
+from app.documents import INGEST_SUFFIXES
 from app.mail.parse import ParsedMessage, parse_message
 from app.store.db import Database
 
@@ -47,7 +47,7 @@ def create_job_from_message(db: Database, settings, parsed: ParsedMessage) -> st
         )
     for attachment in parsed.attachments:
         suffix = Path(attachment.filename).suffix.lower()
-        if suffix not in SUPPORTED_SUFFIXES:
+        if suffix not in INGEST_SUFFIXES:
             continue
         try:
             ingest_document(db, settings, job_id, attachment.filename, attachment.data)

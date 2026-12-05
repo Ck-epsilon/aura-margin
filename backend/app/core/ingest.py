@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.core.util import new_id, now_iso
-from app.documents import SUPPORTED_SUFFIXES, parse_document
+from app.documents import INGEST_SUFFIXES, parse_document
 from app.documents.common import Block
 from app.store.db import Database
 from app.store.files import relative_to_root, save_upload
@@ -26,8 +26,8 @@ def block_note(block: Block) -> str | None:
 
 def ingest_document(db: Database, settings, job_id: str, filename: str, data: bytes) -> dict:
     suffix = Path(filename).suffix.lower()
-    if suffix not in SUPPORTED_SUFFIXES:
-        raise IngestError("目前只支持 .docx / .xlsx / .pptx 文件")
+    if suffix not in INGEST_SUFFIXES:
+        raise IngestError("目前只支持 .docx / .xlsx / .pptx / .pdf 文件")
 
     path = save_upload(settings, job_id, filename, data)
     try:

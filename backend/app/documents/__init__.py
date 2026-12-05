@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.documents import docx as docx_io
+from app.documents import pdf as pdf_io
 from app.documents import pptx as pptx_io
 from app.documents import xlsx as xlsx_io
 from app.documents.common import Block, ExportReport, ParsedDocument
@@ -17,12 +18,16 @@ __all__ = [
     "ExportReport",
     "ParsedDocument",
     "SUPPORTED_SUFFIXES",
+    "READONLY_SUFFIXES",
+    "INGEST_SUFFIXES",
     "parse_document",
     "export_document",
     "format_flags",
 ]
 
 SUPPORTED_SUFFIXES = {".docx", ".xlsx", ".pptx"}
+READONLY_SUFFIXES = {".pdf"}
+INGEST_SUFFIXES = SUPPORTED_SUFFIXES | READONLY_SUFFIXES
 EXPORT_SUFFIXES = {".docx", ".xlsx", ".pptx"}
 
 
@@ -36,6 +41,8 @@ def parse_document(path: Path) -> ParsedDocument:
         return parsed
     if suffix == ".pptx":
         return pptx_io.parse(path)
+    if suffix == ".pdf":
+        return pdf_io.parse(path)
     raise ValueError("暂不支持这种文件格式")
 
 
@@ -59,4 +66,6 @@ def export_document(
         return xlsx_io.apply(source, destination, texts, font=font)
     if suffix == ".pptx":
         return pptx_io.apply(source, destination, texts, font=font)
+    if suffix == ".pdf":
+        raise ValueError("PDF 只能提取文字与计字数，不能保留排版导出；请导出为 docx")
     raise ValueError("这种格式暂不支持导出")
