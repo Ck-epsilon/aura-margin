@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Aura Margin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3EA%3C/text%3E%3C/svg%3E" />
 <script>
   (function () {
     try {
@@ -525,10 +526,16 @@
       const query = ruleId ? `?rule_id=${encodeURIComponent(ruleId)}` : "";
       try {
         const data = await api(`/api/documents/${state.doc.id}/count${query}`);
-        $("counts").textContent = `原文 ${data.source.value} / 译文 ${data.target.value}（${data.rule.name}）`;
+        $("counts").textContent = `原文 ${formatValue(data.source.value)} / 译文 ${formatValue(data.target.value)} · ${data.rule.name}`;
+        $("counts").title = `公式：${data.rule.formula}`;
       } catch (error) {
         $("counts").textContent = "字数暂不可用";
       }
+    }
+
+    function formatValue(value) {
+      const number = Number(value);
+      return Number.isFinite(number) ? String(number) : String(value);
     }
 
     async function exportDocument() {
