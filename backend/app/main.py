@@ -16,8 +16,10 @@ from app.api import ledger as ledger_api
 from app.api import mail as mail_api
 from app.api import pricing as pricing_api
 from app.api import settings as settings_api
+from app.api import system as system_api
 from app.api import translate as translate_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
+from app.core.maintenance import health_report
 from app.llm.service import build_gateway
 from app.mail.poller import start_poller
 from app.mail.transport import ImapSmtpTransport
@@ -54,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = database
+    app.state.startup_health = health_report(database, settings)
     app.state.secrets = Secrets(settings.root / "secrets" / "credentials.json")
     app.state.llm_factory = lambda: build_gateway(database, app.state.secrets)
     app.state.mail_transport_factory = lambda account: ImapSmtpTransport(
@@ -73,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ledger_api,
         mail_api,
         glossary_api,
+        system_api,
     ):
         app.include_router(module.router, prefix="/api")
 

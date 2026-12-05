@@ -235,6 +235,15 @@
     border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
+  .health-row {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .health-row.bad { color: var(--danger); }
 
   .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -427,6 +436,7 @@
     <button type="button" id="assets-btn">老底</button>
     <button type="button" id="ledger-btn">账本</button>
     <button type="button" id="glossary-btn">术语</button>
+    <button type="button" id="system-btn">系统</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -739,6 +749,26 @@
         </div>
         <p class="muted small" id="replace-status" style="margin:8px 0"></p>
         <div id="replace-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="system-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>系统</strong>
+        <button type="button" class="ghost" id="system-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <h3 class="sheet-sub" style="margin-top:0">健康检查</h3>
+        <div id="health-list"></div>
+        <h3 class="sheet-sub">备份</h3>
+        <div class="row">
+          <button type="button" class="primary" id="backup-btn">立即备份</button>
+          <button type="button" id="backup-refresh">刷新列表</button>
+        </div>
+        <p class="muted small" id="backup-status" style="margin:8px 0"></p>
+        <div id="backup-list"></div>
       </div>
     </div>
   </div>
@@ -2045,6 +2075,85 @@
       }
     }
 
+    function openSystem() {
+      $("system-sheet").hidden = false;
+      loadHealth();
+      loadBackups();
+    }
+
+    async function loadHealth() {
+      const list = $("health-list");
+      list.replaceChildren(el("p", { class: "muted small", text: "检查中…" }));
+      try {
+        const data = await api("/api/system/health");
+        list.replaceChildren(
+          ...data.checks.map((check) =>
+            el("div", { class: "health-row" + (check.ok ? "" : " bad") },
+              el("span", { text: check.ok ? "✓" : "✕" }),
+              el("span", { text: check.name }),
+              el("span", { class: "muted small", text: check.detail })
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function loadBackups() {
+      const list = $("backup-list");
+      try {
+        const rows = await api("/api/system/backups");
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有备份。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...rows.map((row) =>
+            el("div", { class: "batch-row" },
+              el("div", {},
+                el("div", { text: row.name }),
+                el("div", {
+                  class: "muted small",
+                  text: `${(row.bytes / 1024 / 1024).toFixed(1)} MB · ${formatTime(row.created_at)}`,
+                })
+              ),
+              el("button", { type: "button", onclick: () => verifyBackup(row.name) }, "验证")
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function runBackup() {
+      $("backup-status").textContent = "备份中…";
+      try {
+        const data = await api("/api/system/backup", { method: "POST" });
+        $("backup-status").textContent = `已生成 ${data.name}（${(data.bytes / 1024 / 1024).toFixed(1)} MB）`;
+        toast("备份完成", "ok");
+        await loadBackups();
+      } catch (error) {
+        $("backup-status").textContent = error.message;
+      }
+    }
+
+    async function verifyBackup(name) {
+      try {
+        const data = await api(
+          `/api/system/backups/${encodeURIComponent(name)}/verify`,
+          { method: "POST" }
+        );
+        toast(
+          data.ok ? "备份完好" : `备份有问题：${data.problems.join("；")}`,
+          data.ok ? "ok" : "error"
+        );
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -2111,6 +2220,12 @@
       $("replace-preview").addEventListener("click", () => runReplace(true));
       $("replace-apply").addEventListener("click", () => runReplace(false));
       $("prule-save").addEventListener("click", () => savePricingRule());
+      $("system-btn").addEventListener("click", () => openSystem());
+      $("system-close").addEventListener("click", () => {
+        $("system-sheet").hidden = true;
+      });
+      $("backup-btn").addEventListener("click", () => runBackup());
+      $("backup-refresh").addEventListener("click", () => loadBackups());
       $("font-family").addEventListener("change", saveExportFont);
       $("font-size").addEventListener("change", saveExportFont);
       $("rule-save").addEventListener("click", saveRule);
