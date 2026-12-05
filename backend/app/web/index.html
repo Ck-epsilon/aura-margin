@@ -17,6 +17,7 @@
 </script>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
 
   :root {
     color-scheme: light;
@@ -32,6 +33,7 @@
     --danger: #d70015;
     --warn: #b25000;
     --ok: #248a3d;
+    --scrim: rgba(245, 245, 247, .74);
     --radius: 12px;
     --radius-sm: 8px;
     --shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 8px 24px rgba(0, 0, 0, .06);
@@ -54,6 +56,7 @@
     --danger: #ff5f56;
     --warn: #f0a35e;
     --ok: #4cd964;
+    --scrim: rgba(0, 0, 0, .68);
     --radius: 0px;
     --radius-sm: 0px;
     --shadow: none;
@@ -243,6 +246,25 @@
   html[data-theme="dark"] .toast { border-radius: 0; }
   .toast.error { background: var(--danger); color: #fff; }
   .toast.warn { background: var(--warn); color: #fff; }
+
+  .drop-zone {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    background: var(--scrim);
+  }
+  .drop-card {
+    padding: 24px 34px;
+    border: 1px dashed var(--text);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 15px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .drop-card small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -283,7 +305,7 @@
     </aside>
 
     <main class="main">
-      <div class="placeholder" id="placeholder">选一个任务，导入 .docx 开始</div>
+      <div class="placeholder" id="placeholder">把 .docx 拖进来，或先新建任务</div>
       <div id="workspace" hidden>
         <div class="docbar">
           <div>
@@ -300,6 +322,12 @@
         <div class="segments" id="segment-list"></div>
       </div>
     </main>
+  </div>
+
+  <div class="drop-zone" id="drop-zone" hidden>
+    <div class="drop-card">松手，导入这份 .docx
+      <small>放进当前任务；没有任务就按文件名新建一个</small>
+    </div>
   </div>
 
   <div class="toast" id="toast" hidden></div>
@@ -441,7 +469,7 @@
       if (state.job.documents.length) {
         await openDocument(state.job.documents[0].id);
       } else {
-        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，点右上角「导入 docx」。" }));
+        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，把 .docx 拖进来，或点右上角「导入 docx」。" }));
       }
     }
 
@@ -553,21 +581,107 @@
       }
     }
 
-    async function uploadFile(file) {
-      if (!state.job) {
-        toast("先选一个任务", "warn");
-        return;
-      }
+    function formFor(file) {
       const form = new FormData();
       form.append("file", file);
+      return form;
+    }
+
+    function uploadInto(jobId, file) {
+      return api(`/api/jobs/${jobId}/documents`, { method: "POST", body: formFor(file) });
+    }
+
+    async function uploadFile(file) {
+      if (!state.job) {
+        toast("先选一个任务，或把文件直接拖进来", "warn");
+        return;
+      }
       try {
-        const data = await api(`/api/jobs/${state.job.id}/documents`, { method: "POST", body: form });
+        const data = await uploadInto(state.job.id, file);
         toast(`已导入 ${data.segment_count} 段`, "ok");
+        await loadJobs();
         await selectJob(state.job.id);
         await openDocument(data.document.id);
       } catch (error) {
         toast(error.message, "error");
       }
+    }
+
+    async function handleDroppedFiles(fileList) {
+      const all = Array.from(fileList);
+      const files = all.filter((file) => file.name.toLowerCase().endsWith(".docx"));
+      if (!files.length) {
+        toast("只支持 .docx 文件；文件夹请打开后拖里面的文件", "warn");
+        return;
+      }
+      if (!state.job) {
+        const title = (files[0].name.replace(/\.docx$/i, "") || "未命名任务").slice(0, 200);
+        try {
+          const job = await api("/api/jobs", {
+            method: "POST",
+            body: JSON.stringify({ title, client_name: "" }),
+          });
+          await loadJobs();
+          await selectJob(job.id);
+        } catch (error) {
+          toast(error.message, "error");
+          return;
+        }
+      }
+
+      let imported = 0;
+      let firstDocumentId = null;
+      for (const file of files) {
+        try {
+          const data = await uploadInto(state.job.id, file);
+          imported += 1;
+          firstDocumentId = firstDocumentId || data.document.id;
+        } catch (error) {
+          toast(`${file.name} 导入失败：${error.message}`, "error");
+        }
+      }
+      if (!imported) return;
+
+      try {
+        await loadJobs();
+        await selectJob(state.job.id);
+        if (firstDocumentId) await openDocument(firstDocumentId);
+        const skipped = all.length - files.length;
+        toast(`已导入 ${imported} 个文件${skipped ? `，跳过 ${skipped} 个非 docx` : ""}`, "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function bindDropZone() {
+      const zone = $("drop-zone");
+      const carriesFiles = (event) =>
+        Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+      let depth = 0;
+
+      window.addEventListener("dragenter", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        depth += 1;
+        zone.hidden = false;
+      });
+      window.addEventListener("dragover", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      });
+      window.addEventListener("dragleave", (event) => {
+        if (!carriesFiles(event)) return;
+        depth = Math.max(0, depth - 1);
+        if (depth === 0) zone.hidden = true;
+      });
+      window.addEventListener("drop", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        depth = 0;
+        zone.hidden = true;
+        handleDroppedFiles(event.dataTransfer.files);
+      });
     }
 
     async function saveRule() {
@@ -598,6 +712,7 @@
 
     async function init() {
       bindTheme();
+      bindDropZone();
       $("job-form").addEventListener("submit", createJob);
       $("upload-btn").addEventListener("click", () => $("file-input").click());
       $("file-input").addEventListener("change", (event) => {
