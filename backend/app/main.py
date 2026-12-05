@@ -59,9 +59,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.startup_health = health_report(database, settings)
     app.state.secrets = Secrets(settings.root / "secrets" / "credentials.json")
     app.state.llm_factory = lambda: build_gateway(database, app.state.secrets)
-    app.state.mail_transport_factory = lambda account: ImapSmtpTransport(
-        account, app.state.secrets.get(f"mail_password:{account['id']}")
-    )
+
+    def _mail_transport(account: dict):
+        if account.get("auth_kind") == "oauth2":
+            from app.mail.tokens import access_token
+
+            return ImapSmtpTransport(
+                account,
+                token_provider=lambda: access_token(database, app.state.secrets, account),
+            )
+        return ImapSmtpTransport(
+            account, app.state.secrets.get(f"mail_password:{account['id']}")
+        )
+
+    app.state.mail_transport_factory = _mail_transport
 
     app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
     for module in (

@@ -8,7 +8,9 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.util import new_id, now_iso
+from app.mail.oauth import OAuthError, Pending, poll_device_code, request_device_code
 from app.mail.service import sync_inbox
+from app.mail.tokens import store_tokens
 from app.mail.transport import MailError, build_reply
 from app.store.db import Database
 from app.store.secrets import Secrets
@@ -28,7 +30,17 @@ class AccountUpdate(BaseModel):
     folder: str = Field(default="INBOX", max_length=100)
     allow_senders: str = Field(default="", max_length=1000)
     keywords: str = Field(default="", max_length=1000)
+    client_id: str = Field(default="", max_length=200)
     password: str | None = Field(default=None, max_length=200)
+
+
+class OAuthStart(BaseModel):
+    client_id: str = Field(min_length=1, max_length=200)
+
+
+class OAuthPoll(BaseModel):
+    client_id: str = Field(min_length=1, max_length=200)
+    device_code: str = Field(min_length=1, max_length=4000)
 
 
 class ReplyRequest(BaseModel):
@@ -64,7 +76,9 @@ def _view(account: dict | None, secrets: Secrets) -> dict:
         "folder": account["folder"],
         "allow_senders": account["allow_senders"],
         "keywords": account["keywords"],
+        "client_id": account["client_id"],
         "has_password": bool(secrets.get(_secret_key(account["id"]))),
+        "has_token": bool(secrets.get(f"mail_refresh:{account['id']}")),
     }
 
 
@@ -86,7 +100,7 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
             conn.execute(
                 "UPDATE mail_accounts SET email = ?, provider = ?, auth_kind = ?, imap_host = ?,"
                 " imap_port = ?, smtp_host = ?, smtp_port = ?, username = ?, folder = ?,"
-                " allow_senders = ?, keywords = ?, updated_at = ? WHERE id = ?",
+                " allow_senders = ?, keywords = ?, client_id = ?, updated_at = ? WHERE id = ?",
                 (
                     payload.email.strip(),
                     payload.provider,
@@ -99,6 +113,7 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
                     payload.folder.strip() or "INBOX",
                     payload.allow_senders.strip(),
                     payload.keywords.strip(),
+                    payload.client_id.strip(),
                     now,
                     account_id,
                 ),
@@ -106,8 +121,9 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
         else:
             conn.execute(
                 "INSERT INTO mail_accounts (id, email, provider, auth_kind, imap_host, imap_port,"
-                " smtp_host, smtp_port, username, folder, allow_senders, keywords, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " smtp_host, smtp_port, username, folder, allow_senders, keywords, client_id,"
+                " created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     account_id,
                     payload.email.strip(),
@@ -121,6 +137,7 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
                     payload.folder.strip() or "INBOX",
                     payload.allow_senders.strip(),
                     payload.keywords.strip(),
+                    payload.client_id.strip(),
                     now,
                     now,
                 ),
@@ -135,6 +152,48 @@ def _transport(request: Request):
     if account is None:
         raise HTTPException(status_code=400, detail="还没配置邮箱")
     return account, request.app.state.mail_transport_factory(account)
+
+
+@router.post("/mail/oauth/start")
+def oauth_start(payload: OAuthStart, request: Request) -> dict:
+    db: Database = request.app.state.db
+    account = _account(db)
+    if account is None:
+        raise HTTPException(status_code=400, detail="先把邮箱地址保存一下，再点登录")
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE mail_accounts SET auth_kind = 'oauth2', client_id = ?, updated_at = ? WHERE id = ?",
+            (payload.client_id.strip(), now_iso(), account["id"]),
+        )
+    try:
+        data = request_device_code(payload.client_id.strip())
+    except OAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "device_code": data.get("device_code", ""),
+        "user_code": data.get("user_code", ""),
+        "verification_uri": data.get("verification_uri") or data.get("verification_url", ""),
+        "message": data.get("message", ""),
+        "interval": int(data.get("interval") or 5),
+        "expires_in": int(data.get("expires_in") or 900),
+    }
+
+
+@router.post("/mail/oauth/poll")
+def oauth_poll(payload: OAuthPoll, request: Request) -> dict:
+    db: Database = request.app.state.db
+    secrets: Secrets = request.app.state.secrets
+    account = _account(db)
+    if account is None:
+        raise HTTPException(status_code=400, detail="还没配置邮箱")
+    try:
+        data = poll_device_code(payload.client_id.strip(), payload.device_code)
+    except Pending:
+        return {"ok": False, "pending": True}
+    except OAuthError as exc:
+        return {"ok": False, "pending": False, "message": str(exc)}
+    store_tokens(secrets, account["id"], data)
+    return {"ok": True}
 
 
 @router.post("/mail/test")

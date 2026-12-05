@@ -2,36 +2,65 @@
 
 真实网络不可在测试里复现，所以这里只做「拿连接、取字节、发字节」，
 过滤与建单逻辑全部放在 service.py，用假 transport 就能完整验证。
+密码类账号用 LOGIN；Outlook 这类用 OAuth2，走 XOAUTH2 认证。
 """
 
 from __future__ import annotations
 
 import imaplib
 import smtplib
-from email.utils import formatdate
 
 
 class MailError(Exception):
     """给用户看的大白话错误。"""
 
 
+def xoauth2_string(email: str, token: str) -> str:
+    return f"user={email}\x01auth=Bearer {token}\x01\x01"
+
+
 class ImapSmtpTransport:
-    def __init__(self, account: dict, password: str):
+    def __init__(self, account: dict, password: str = "", token_provider=None):
         self.account = account
-        self.password = password
+        self.password = password or ""
+        self.token_provider = token_provider
+
+    @property
+    def is_oauth(self) -> bool:
+        return self.account.get("auth_kind") == "oauth2"
 
     @property
     def login_name(self) -> str:
         return self.account.get("username") or self.account["email"]
 
+    def _imap_login(self, imap) -> None:
+        if self.is_oauth:
+            if self.token_provider is None:
+                raise MailError("OAuth2 还没配置令牌来源")
+            token = self.token_provider()
+            auth = xoauth2_string(self.account["email"], token).encode()
+            imap.authenticate("XOAUTH2", lambda _challenge: auth)
+        else:
+            imap.login(self.login_name, self.password)
+
+    def _smtp_login(self, smtp) -> None:
+        if self.is_oauth:
+            if self.token_provider is None:
+                raise MailError("OAuth2 还没配置令牌来源")
+            token = self.token_provider()
+            auth = xoauth2_string(self.account["email"], token)
+            smtp.auth("XOAUTH2", lambda challenge=None: auth)
+        else:
+            smtp.login(self.login_name, self.password)
+
     def fetch_recent(self, limit: int = 20) -> list[tuple[str, bytes]]:
         if not self.account.get("imap_host"):
             raise MailError("还没填 IMAP 服务器")
-        if not self.password:
+        if not self.is_oauth and not self.password:
             raise MailError("还没填邮箱授权码")
         try:
             with imaplib.IMAP4_SSL(self.account["imap_host"], int(self.account["imap_port"])) as imap:
-                imap.login(self.login_name, self.password)
+                self._imap_login(imap)
                 imap.select(self.account.get("folder") or "INBOX")
                 status, data = imap.search(None, "ALL")
                 if status != "OK":
@@ -54,7 +83,7 @@ class ImapSmtpTransport:
             raise MailError("还没填 SMTP 服务器")
         try:
             with smtplib.SMTP_SSL(self.account["smtp_host"], int(self.account["smtp_port"])) as smtp:
-                smtp.login(self.login_name, self.password)
+                self._smtp_login(smtp)
                 smtp.sendmail(from_addr, [to_addr], raw)
         except smtplib.SMTPException as exc:
             raise MailError(f"发信失败：{exc}") from exc
@@ -62,13 +91,13 @@ class ImapSmtpTransport:
             raise MailError(f"连不上 SMTP 服务器：{exc}") from exc
 
     def test(self) -> str:
-        if self.account.get("auth_kind") == "oauth2":
-            raise MailError("OAuth2 需要应用注册，当前版本暂未接入")
-        if not self.password:
+        if self.is_oauth and self.token_provider is None:
+            raise MailError("OAuth2 还没完成授权")
+        if not self.is_oauth and not self.password:
             raise MailError("还没填邮箱授权码")
         try:
             with imaplib.IMAP4_SSL(self.account["imap_host"], int(self.account["imap_port"])) as imap:
-                imap.login(self.login_name, self.password)
+                self._imap_login(imap)
                 status, data = imap.select(self.account.get("folder") or "INBOX")
                 if status != "OK":
                     raise MailError("登录成功，但打不开收件箱")
@@ -89,6 +118,7 @@ def build_reply(
     subject: str | None = None,
 ) -> bytes:
     from email.message import EmailMessage
+    from email.utils import formatdate
     import mimetypes
 
     message = EmailMessage()

@@ -525,6 +525,7 @@
         </label>
         <label class="field"><span>邮箱地址</span><input id="mail-email" placeholder="you@qq.com" maxlength="200" /></label>
         <label class="field"><span>授权码 / 应用专用密码</span><input id="mail-password" type="password" placeholder="留空表示不修改" maxlength="200" /></label>
+        <label class="field"><span>客户端 ID（Outlook 用）</span><input id="mail-client-id" maxlength="200" placeholder="Azure 应用注册里的客户端 ID" /></label>
         <label class="field"><span>IMAP</span>
           <div class="row">
             <input id="mail-imap" placeholder="imap.qq.com" />
@@ -551,6 +552,10 @@
           <input id="mail-auto-interval" type="number" min="1" max="1440" value="5" style="width:84px;flex:none" />
           <span class="muted small">分钟</span>
         </div>
+        <div class="row">
+          <button type="button" id="oauth-start">用微软账号登录</button>
+        </div>
+        <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
       </section>
     </aside>
@@ -794,7 +799,7 @@
       format: "格式",
       document: "文档",
     };
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null };
 
     const $ = (id) => document.getElementById(id);
 
@@ -903,6 +908,7 @@
         $("mail-smtp-port").value = mail.smtp_port ?? 465;
         $("mail-allow").value = mail.allow_senders || "";
         $("mail-keywords").value = mail.keywords || "";
+        $("mail-client-id").value = mail.client_id || "";
         $("mail-password").placeholder = mail.has_password ? "已保存，留空不改" : "邮箱设置里生成的授权码";
       } else {
         applyMailPreset("qq");
@@ -930,6 +936,7 @@
         smtp_port: Number($("mail-smtp-port").value) || 465,
         allow_senders: $("mail-allow").value.trim(),
         keywords: $("mail-keywords").value.trim(),
+        client_id: $("mail-client-id").value.trim(),
         password: $("mail-password").value ? $("mail-password").value.trim() : null,
       };
       if (!payload.email) {
@@ -956,6 +963,45 @@
         toast("邮箱已保存", "ok");
       } catch (error) {
         toast(error.message, "error");
+      }
+    }
+
+    async function startOAuth() {
+      const clientId = $("mail-client-id").value.trim();
+      if (!clientId) {
+        toast("先填 Azure 应用注册里的客户端 ID", "warn");
+        return;
+      }
+      $("oauth-status").textContent = "申请登录代码…";
+      try {
+        const data = await api("/api/mail/oauth/start", {
+          method: "POST",
+          body: JSON.stringify({ client_id: clientId }),
+        });
+        $("oauth-status").textContent =
+          data.message || `打开 ${data.verification_uri}，输入代码 ${data.user_code}`;
+        clearInterval(state.oauthTimer);
+        state.oauthTimer = setInterval(async () => {
+          try {
+            const result = await api("/api/mail/oauth/poll", {
+              method: "POST",
+              body: JSON.stringify({ client_id: clientId, device_code: data.device_code }),
+            });
+            if (result.ok) {
+              clearInterval(state.oauthTimer);
+              $("oauth-status").textContent = "已登录，可以点「测试」了";
+              toast("微软账号已授权", "ok");
+            } else if (!result.pending) {
+              clearInterval(state.oauthTimer);
+              $("oauth-status").textContent = result.message || "登录失败";
+            }
+          } catch (error) {
+            clearInterval(state.oauthTimer);
+            $("oauth-status").textContent = error.message;
+          }
+        }, (data.interval || 5) * 1000);
+      } catch (error) {
+        $("oauth-status").textContent = error.message;
       }
     }
 
@@ -2203,6 +2249,7 @@
       $("mail-save").addEventListener("click", () => saveMail());
       $("mail-test").addEventListener("click", () => testMail());
       $("mail-sync").addEventListener("click", () => syncMail());
+      $("oauth-start").addEventListener("click", () => startOAuth());
       $("reply-btn").addEventListener("click", () => openReply());
       $("reply-close").addEventListener("click", () => {
         $("reply-sheet").hidden = true;
