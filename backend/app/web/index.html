@@ -305,6 +305,28 @@
     color: var(--text);
   }
 
+  .check-summary { margin-bottom: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .issues { display: flex; flex-direction: column; gap: 6px; }
+  .issue {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    text-align: left;
+    font-size: 13px;
+  }
+  .issue.error { border-left-color: var(--danger); }
+  .issue.warning { border-left-color: var(--warn); }
+  .issue:hover { border-color: var(--text); }
+  .issue-kind { flex: none; font-size: 11px; color: var(--muted); }
+  .issue-text { flex: 1; }
+  .segment.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   .drop-zone {
     position: fixed;
     inset: 0;
@@ -419,6 +441,7 @@
           <input type="file" id="file-input" accept=".docx" hidden />
           <button type="button" id="ai-btn">AI 翻译</button>
           <button type="button" id="quote-btn">报价</button>
+          <button type="button" id="check-btn">交稿检查</button>
           <button type="button" id="upload-btn">导入 docx</button>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
@@ -463,12 +486,33 @@
     </div>
   </div>
 
+  <div class="sheet" id="check-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>交稿前检查</strong>
+        <button type="button" class="ghost" id="check-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <div class="check-summary" id="check-summary">检查中…</div>
+        <div class="issues" id="check-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
   <script>
     const studio = window.__STUDIO__;
     const UNIT_NAMES = { per_1k_words: "千字", per_word: "词", per_page: "页", flat: "整单" };
+    const ISSUE_LABELS = {
+      untranslated: "未译",
+      same_as_source: "疑漏译",
+      number: "数字",
+      inconsistent: "一致性",
+      format: "格式",
+      document: "文档",
+    };
     const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null };
 
     const $ = (id) => document.getElementById(id);
@@ -620,6 +664,7 @@
       state.segments = [];
       state.quotePreview = null;
       $("quote-sheet").hidden = true;
+      $("check-sheet").hidden = true;
       renderJobs();
       $("placeholder").hidden = true;
       $("workspace").hidden = false;
@@ -1083,6 +1128,63 @@
       }
     }
 
+    async function openCheck() {
+      if (!state.doc) return;
+      $("check-sheet").hidden = false;
+      $("check-summary").textContent = "检查中…";
+      $("check-list").replaceChildren();
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/check`);
+        renderCheck(data);
+      } catch (error) {
+        $("check-summary").textContent = error.message;
+      }
+    }
+
+    function renderCheck(data) {
+      const summary = data.summary || {};
+      const parts = [];
+      if (summary.untranslated) parts.push(`未译 ${summary.untranslated}`);
+      if (summary.same_as_source) parts.push(`疑漏译 ${summary.same_as_source}`);
+      if (summary.number) parts.push(`数字 ${summary.number}`);
+      if (summary.inconsistent) parts.push(`一致性 ${summary.inconsistent}`);
+      if (summary.format) parts.push(`格式 ${summary.format}`);
+      if (summary.document) parts.push(`文档 ${summary.document}`);
+      $("check-summary").textContent = parts.length
+        ? `${parts.join(" · ")}${data.blocking ? ` · ${data.blocking} 项必须先处理` : ""}`
+        : "没查出问题。";
+
+      const list = $("check-list");
+      if (!data.issues.length) {
+        list.replaceChildren(el("p", { class: "muted small", text: "可以直接导出。" }));
+        return;
+      }
+      list.replaceChildren(
+        ...data.issues.map((issue) =>
+          el("button", {
+            class: `issue ${issue.severity}`,
+            type: "button",
+            onclick: () => jumpToIssue(issue),
+          },
+            el("span", { class: "issue-kind", text: ISSUE_LABELS[issue.kind] || issue.kind }),
+            el("span", { class: "issue-text", text: issue.message })
+          )
+        )
+      );
+    }
+
+    function jumpToIssue(issue) {
+      if (!issue.segment_id) return;
+      $("check-sheet").hidden = true;
+      const row = document.querySelector(`[data-segment="${issue.segment_id}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      const area = row.querySelector("textarea");
+      if (area) area.focus({ preventScroll: true });
+      row.classList.add("flash");
+      setTimeout(() => row.classList.remove("flash"), 1400);
+    }
+
     async function init() {
       bindTheme();
       bindDropZone();
@@ -1103,6 +1205,10 @@
       $("quote-save").addEventListener("click", () => saveQuote());
       $("quote-copy").addEventListener("click", () => copyQuote());
       $("ai-btn").addEventListener("click", () => translateMissing());
+      $("check-btn").addEventListener("click", () => openCheck());
+      $("check-close").addEventListener("click", () => {
+        $("check-sheet").hidden = true;
+      });
       $("llm-save").addEventListener("click", () => saveLlm());
       $("llm-test").addEventListener("click", () => testLlm());
       $("font-family").addEventListener("change", saveExportFont);

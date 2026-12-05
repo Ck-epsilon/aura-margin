@@ -5,6 +5,7 @@ import json
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from app.core import qa
 from app.core.util import new_id, now_iso
 from app.documents import counting
 from app.documents import docx as word_io
@@ -234,6 +235,28 @@ def _document_facts(db: Database, document_id: str, parsed: word_io.ParsedDocume
         "risky": sum(1 for block in parsed.blocks if block.mixed_format),
         "blocked": sum(1 for block in parsed.blocks if block.blocked_reason),
     }
+
+
+@router.get("/documents/{document_id}/check")
+def check_document(document_id: str, request: Request) -> dict:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    document = document_row(db, document_id)
+    path = settings.root / document["rel_path"]
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
+    try:
+        parsed = word_io.parse(path)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
+
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+    flags = json.loads(document["flags"] or "[]")
+    return qa.check(parsed.blocks, [dict(row) for row in rows], flags)
 
 
 @router.get("/documents/{document_id}/count")
