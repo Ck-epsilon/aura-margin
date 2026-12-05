@@ -1,0 +1,244 @@
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from pydantic import BaseModel, Field
+
+from app.core.util import new_id, now_iso
+from app.documents import counting
+from app.documents import docx as word_io
+from app.store.db import Database
+from app.store.files import relative_to_root, save_upload
+
+router = APIRouter()
+
+MAX_UPLOAD_BYTES = 80 * 1024 * 1024
+
+
+class SegmentUpdate(BaseModel):
+    target_text: str = Field(default="", max_length=200_000)
+    origin: str = Field(default="human", max_length=32)
+
+
+class CountPreview(BaseModel):
+    text: str = Field(default="", max_length=2_000_000)
+    formula: str | None = None
+    rule_id: str | None = None
+
+
+def load_rule(db: Database, rule_id: str | None) -> dict:
+    with db.session() as conn:
+        if rule_id:
+            row = conn.execute("SELECT * FROM counting_rules WHERE id = ?", (rule_id,)).fetchone()
+        else:
+            row = conn.execute("SELECT * FROM counting_rules WHERE is_default = 1").fetchone()
+            if row is None:
+                row = conn.execute("SELECT * FROM counting_rules ORDER BY id LIMIT 1").fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到这个计数口径")
+    return dict(row)
+
+
+def document_row(db: Database, document_id: str) -> dict:
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到这个文档")
+    return dict(row)
+
+
+def _target_texts(db: Database, document_id: str) -> list[str]:
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT target_text FROM segments WHERE document_id = ? ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+    return [row["target_text"] for row in rows]
+
+
+def _block_note(block: word_io.Block) -> str | None:
+    if block.blocked_reason:
+        return f"{block.blocked_reason}，交稿时保留原文"
+    if block.mixed_format:
+        return "段内有多种格式，回写会合并为第一种"
+    return None
+
+
+def _count_payload(rule: dict, source_text: str, target_text: str) -> dict:
+    source_counts = counting.count_text(source_text)
+    target_counts = counting.count_text(target_text)
+    return {
+        "rule": {"id": rule["id"], "name": rule["name"], "formula": rule["formula"], "side": rule["side"]},
+        "source": {
+            "counts": source_counts,
+            "value": str(counting.evaluate(rule["formula"], source_counts)),
+        },
+        "target": {
+            "counts": target_counts,
+            "value": str(counting.evaluate(rule["formula"], target_counts)),
+        },
+    }
+
+
+@router.post("/jobs/{job_id}/documents", status_code=201)
+async def upload_document(job_id: str, request: Request, file: UploadFile = File(...)) -> dict:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        exists = conn.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="找不到这个任务")
+
+    filename = file.filename or "upload.docx"
+    if not filename.lower().endswith(".docx"):
+        raise HTTPException(status_code=400, detail="目前只支持 .docx 文件")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="这个文件是空的")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="文件超过 80MB，暂时不支持")
+
+    path = save_upload(settings, job_id, filename, data)
+    try:
+        parsed = word_io.parse(path)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="这个文档打不开，可能已损坏或被加密")
+
+    document_id = new_id("doc")
+    now = now_iso()
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags, created_at)"
+            " VALUES (?, ?, 'source', ?, ?, 'docx', ?, ?)",
+            (
+                document_id,
+                job_id,
+                path.name,
+                relative_to_root(settings, path),
+                json.dumps(parsed.flags, ensure_ascii=False),
+                now,
+            ),
+        )
+        conn.executemany(
+            "INSERT INTO segments (document_id, anchor, seq_index, kind, source_text, target_text,"
+            " ai_draft_text, note, updated_at) VALUES (?, ?, ?, ?, ?, '', '', ?, ?)",
+            [
+                (document_id, block.anchor, index, block.kind, block.text, _block_note(block), now)
+                for index, block in enumerate(parsed.blocks)
+            ],
+        )
+        conn.execute("UPDATE jobs SET updated_at = ? WHERE id = ?", (now, job_id))
+
+    return {
+        "document": document_row(db, document_id),
+        "segment_count": len(parsed.blocks),
+        "flags": parsed.flags,
+    }
+
+
+@router.get("/documents/{document_id}/segments")
+def list_segments(document_id: str, request: Request) -> list[dict]:
+    db: Database = request.app.state.db
+    document_row(db, document_id)
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.patch("/segments/{segment_id}")
+def update_segment(segment_id: int, payload: SegmentUpdate, request: Request) -> dict:
+    db: Database = request.app.state.db
+    now = now_iso()
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM segments WHERE id = ?", (segment_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这个段落")
+        if row["target_text"] == payload.target_text:
+            return dict(row)
+        revision_no = conn.execute(
+            "SELECT COALESCE(MAX(revision_no), 0) AS value FROM segment_revisions WHERE segment_id = ?",
+            (segment_id,),
+        ).fetchone()["value"]
+        conn.execute(
+            "UPDATE segments SET target_text = ?, updated_at = ? WHERE id = ?",
+            (payload.target_text, now, segment_id),
+        )
+        conn.execute(
+            "INSERT INTO segment_revisions (segment_id, revision_no, text, origin, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (segment_id, revision_no + 1, payload.target_text, payload.origin, now),
+        )
+        updated = conn.execute("SELECT * FROM segments WHERE id = ?", (segment_id,)).fetchone()
+    return dict(updated)
+
+
+@router.post("/documents/{document_id}/export")
+def export_document(document_id: str, request: Request) -> dict:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    document = document_row(db, document_id)
+    source_path = settings.root / document["rel_path"]
+    if not source_path.exists():
+        raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
+
+    with db.session() as conn:
+        rows = conn.execute(
+            "SELECT anchor, target_text FROM segments"
+            " WHERE document_id = ? AND TRIM(target_text) <> '' ORDER BY seq_index",
+            (document_id,),
+        ).fetchall()
+    texts = {row["anchor"]: row["target_text"] for row in rows}
+    if not texts:
+        raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再导出")
+
+    destination = source_path.parent.parent / "output" / f"{source_path.stem}_译文{source_path.suffix}"
+    try:
+        report = word_io.apply(source_path, destination, texts)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"导出失败：{exc}") from exc
+
+    return {
+        "path": str(destination),
+        "rel_path": relative_to_root(settings, destination),
+        "report": report.to_dict(),
+    }
+
+
+@router.get("/documents/{document_id}/count")
+def count_document(document_id: str, request: Request, rule_id: str | None = None) -> dict:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    document = document_row(db, document_id)
+    rule = load_rule(db, rule_id)
+    path = settings.root / document["rel_path"]
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
+
+    parsed = word_io.parse(path)
+    source_text = "\n".join(block.text for block in parsed.blocks)
+    target_text = "\n".join(_target_texts(db, document_id))
+    return _count_payload(rule, source_text, target_text)
+
+
+@router.post("/count/preview")
+def preview_count(payload: CountPreview, request: Request) -> dict:
+    db: Database = request.app.state.db
+    if payload.formula:
+        try:
+            counting.validate_formula(payload.formula)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        rule = {"id": "custom", "name": "自定义口径", "formula": payload.formula, "side": "source"}
+    else:
+        rule = load_rule(db, payload.rule_id)
+    counts = counting.count_text(payload.text)
+    return {
+        "rule": {"id": rule["id"], "name": rule["name"], "formula": rule["formula"]},
+        "counts": counts,
+        "value": str(counting.evaluate(rule["formula"], counts)),
+    }

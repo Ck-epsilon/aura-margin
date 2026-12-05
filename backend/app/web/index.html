@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aura Margin</title>
+<script>
+  (function () {
+    try {
+      var choice = localStorage.getItem("aura.theme") || "system";
+      var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.dataset.choice = choice;
+    } catch (error) {}
+  })();
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --panel-sunken: #fbfbfd;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #e5e5ea;
+    --line-strong: #d2d2d7;
+    --accent: #0071e3;
+    --accent-text: #ffffff;
+    --danger: #d70015;
+    --warn: #b25000;
+    --ok: #248a3d;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 8px 24px rgba(0, 0, 0, .06);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #000000;
+    --panel: #0a0a0c;
+    --panel-sunken: #050506;
+    --text: #ededed;
+    --muted: #8a8a92;
+    --line: #1f1f23;
+    --line-strong: #2a2a30;
+    --accent: #f2f2f4;
+    --accent-text: #000000;
+    --danger: #ff5f56;
+    --warn: #f0a35e;
+    --ok: #4cd964;
+    --radius: 0px;
+    --radius-sm: 0px;
+    --shadow: none;
+  }
+
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea, summary { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .brand { font-weight: 600; letter-spacing: -.02em; }
+  .brand span { margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+
+  .segmented { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .segmented button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+
+  .layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    padding: 16px;
+    overflow: auto;
+    border-right: 1px solid var(--line);
+    background: var(--panel-sunken);
+  }
+  .sidebar section + section { margin-top: 24px; }
+  .sidebar h2 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    color: var(--muted);
+  }
+
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font-size: 13px;
+  }
+  input + input, input + button, select + p { margin-top: 8px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  button {
+    padding: 7px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--text); }
+  button.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .job {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  .job:hover { background: var(--panel); border-color: var(--line); }
+  .job.active { background: var(--panel); border-color: var(--line-strong); box-shadow: var(--shadow); }
+  .job-title { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  details { margin-top: 10px; }
+  summary { font-size: 12px; color: var(--muted); cursor: pointer; padding: 4px 0; }
+  summary:hover { color: var(--text); }
+  details input { margin-top: 8px; }
+  details button { margin-top: 8px; width: 100%; }
+
+  .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
+  .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  .docbar {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .doc-name { font-weight: 600; letter-spacing: -.01em; }
+  .flags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .flag {
+    font-size: 11px;
+    padding: 2px 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  html[data-theme="dark"] .flag { border-radius: 0; }
+  .counts { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .docs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .doc { font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  html[data-theme="dark"] .doc { border-radius: 0; }
+  .doc.active { border-color: var(--text); }
+
+  .segments { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .segment {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+  }
+  .segment.risky { border-left: 2px solid var(--warn); }
+  .segment.saved { border-color: var(--ok); }
+  .index { font: 11px/1.9 var(--mono); color: var(--muted); text-align: right; }
+  .source { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .target-wrap { min-width: 0; }
+  .target {
+    width: 100%;
+    min-height: 64px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-size: 14px;
+    line-height: 1.75;
+    resize: vertical;
+    field-sizing: content;
+  }
+  .note { margin-top: 5px; font-size: 12px; color: var(--warn); }
+  .empty-hint { margin-top: 32px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    max-width: 70vw;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 13px;
+    box-shadow: var(--shadow);
+    z-index: 20;
+  }
+  html[data-theme="dark"] .toast { border-radius: 0; }
+  .toast.error { background: var(--danger); color: #fff; }
+  .toast.warn { background: var(--warn); color: #fff; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Aura Margin<span>精翻工作台</span></div>
+    <div class="spacer"></div>
+    <div class="segmented" id="theme-switch" role="group" aria-label="外观">
+      <button type="button" data-choice="light">浅色</button>
+      <button type="button" data-choice="dark">深色</button>
+      <button type="button" data-choice="system">跟随系统</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section>
+        <h2>任务</h2>
+        <form id="job-form">
+          <input id="job-title" placeholder="任务名，例如：合同翻译 12 月" maxlength="200" required />
+          <input id="job-client" placeholder="客户（可留空）" maxlength="120" />
+          <button class="primary" type="submit" style="width:100%;margin-top:8px">新建任务</button>
+        </form>
+        <div class="list" id="job-list"></div>
+      </section>
+
+      <section>
+        <h2>字数口径</h2>
+        <select id="rule-select"></select>
+        <p class="muted small" id="rule-desc" style="margin:8px 0 0"></p>
+        <details>
+          <summary>自定义口径</summary>
+          <input id="rule-name" placeholder="口径名称" maxlength="80" />
+          <input id="rule-formula" placeholder="公式，例如 han + latin_words" maxlength="400" />
+          <p class="muted small" id="rule-vars" style="margin:8px 0 0"></p>
+          <button type="button" id="rule-save">保存并切换</button>
+        </details>
+      </section>
+    </aside>
+
+    <main class="main">
+      <div class="placeholder" id="placeholder">选一个任务，导入 .docx 开始</div>
+      <div id="workspace" hidden>
+        <div class="docbar">
+          <div>
+            <div class="doc-name" id="doc-name"></div>
+            <div class="flags" id="doc-flags"></div>
+          </div>
+          <div class="spacer"></div>
+          <div class="counts" id="counts">—</div>
+          <input type="file" id="file-input" accept=".docx" hidden />
+          <button type="button" id="upload-btn">导入 docx</button>
+          <button type="button" class="primary" id="export-btn">导出</button>
+        </div>
+        <div class="docs" id="doc-list" hidden></div>
+        <div class="segments" id="segment-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
+  <script>
+    const studio = window.__STUDIO__;
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, countTimer: null };
+
+    const $ = (id) => document.getElementById(id);
+
+    function el(tag, props = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(props)) {
+        if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+        else if (value !== undefined && value !== null) node.setAttribute(key, value);
+      }
+      for (const child of children) if (child) node.append(child);
+      return node;
+    }
+
+    async function api(path, options = {}) {
+      const headers = { "X-Studio-Token": studio.token, ...(options.headers || {}) };
+      if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+      const response = await fetch(path, { ...options, headers });
+      if (!response.ok) {
+        let detail = response.statusText;
+        try {
+          const data = await response.json();
+          if (data && data.detail) detail = data.detail;
+        } catch (error) {}
+        throw new Error(detail);
+      }
+      return response.json();
+    }
+
+    let toastTimer = null;
+    function toast(message, kind = "ok") {
+      const node = $("toast");
+      node.textContent = message;
+      node.className = "toast" + (kind === "ok" ? "" : " " + kind);
+      node.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+    }
+
+    function applyTheme(choice) {
+      const dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.dataset.choice = choice;
+      localStorage.setItem("aura.theme", choice);
+      document.querySelectorAll("#theme-switch button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.choice === choice));
+      });
+    }
+
+    function bindTheme() {
+      const choice = localStorage.getItem("aura.theme") || "system";
+      applyTheme(choice);
+      document.querySelectorAll("#theme-switch button").forEach((button) => {
+        button.addEventListener("click", () => applyTheme(button.dataset.choice));
+      });
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if ((localStorage.getItem("aura.theme") || "system") === "system") applyTheme("system");
+      });
+    }
+
+    async function loadSettings() {
+      const data = await api("/api/settings");
+      state.rules = data.rules;
+      state.defaultRuleId = data.default_rule_id;
+      const select = $("rule-select");
+      select.replaceChildren(...state.rules.map((rule) => el("option", { value: rule.id, text: rule.name })));
+      const saved = localStorage.getItem("aura.rule");
+      select.value = state.rules.some((rule) => rule.id === saved) ? saved : state.defaultRuleId;
+      $("rule-vars").textContent = "可用变量：" + data.variables.join("、");
+      updateRuleDesc();
+    }
+
+    function updateRuleDesc() {
+      const rule = state.rules.find((item) => item.id === $("rule-select").value);
+      $("rule-desc").textContent = rule ? `公式：${rule.formula}${rule.description ? "（" + rule.description + "）" : ""}` : "";
+    }
+
+    async function loadJobs() {
+      state.jobs = await api("/api/jobs");
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const list = $("job-list");
+      if (!state.jobs.length) {
+        list.replaceChildren(el("p", { class: "muted small", text: "还没有任务。" }));
+        return;
+      }
+      list.replaceChildren(...state.jobs.map((job) => el("button", {
+        class: "job" + (state.job && state.job.id === job.id ? " active" : ""),
+        type: "button",
+        onclick: () => selectJob(job.id),
+      },
+        el("span", { class: "job-title", text: job.title }),
+        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.document_count} 个文件` }),
+      )));
+    }
+
+    async function createJob(event) {
+      event.preventDefault();
+      const title = $("job-title").value.trim();
+      if (!title) return;
+      try {
+        const job = await api("/api/jobs", {
+          method: "POST",
+          body: JSON.stringify({ title, client_name: $("job-client").value.trim() }),
+        });
+        $("job-title").value = "";
+        $("job-client").value = "";
+        await loadJobs();
+        await selectJob(job.id);
+        toast("任务已建", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function selectJob(jobId) {
+      state.job = await api(`/api/jobs/${jobId}`);
+      state.doc = null;
+      state.segments = [];
+      renderJobs();
+      $("placeholder").hidden = true;
+      $("workspace").hidden = false;
+      $("doc-name").textContent = state.job.title;
+      $("doc-flags").replaceChildren();
+      $("segment-list").replaceChildren();
+      $("counts").textContent = "—";
+      renderDocs();
+      if (state.job.documents.length) {
+        await openDocument(state.job.documents[0].id);
+      } else {
+        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，点右上角「导入 docx」。" }));
+      }
+    }
+
+    function renderDocs() {
+      const container = $("doc-list");
+      const docs = state.job ? state.job.documents : [];
+      container.hidden = docs.length <= 1;
+      container.replaceChildren(...docs.map((doc) => el("button", {
+        class: "doc" + (state.doc && state.doc.id === doc.id ? " active" : ""),
+        type: "button",
+        onclick: () => openDocument(doc.id),
+      }, el("span", { text: doc.filename }))));
+    }
+
+    async function openDocument(docId) {
+      state.doc = state.job.documents.find((doc) => doc.id === docId) || null;
+      if (!state.doc) return;
+      state.segments = await api(`/api/documents/${docId}/segments`);
+      renderDocs();
+      renderSegments();
+      const flags = JSON.parse(state.doc.flags || "[]");
+      $("doc-flags").replaceChildren(...flags.map((flag) => el("span", { class: "flag", text: flag })));
+      loadCount();
+    }
+
+    function renderSegments() {
+      const container = $("segment-list");
+      const limit = 800;
+      const visible = state.segments.slice(0, limit);
+      const rows = visible.map((segment) => {
+        const textarea = el("textarea", { class: "target", rows: "2", spellcheck: "false" });
+        textarea.value = segment.target_text;
+        textarea.addEventListener("blur", () => saveSegment(segment, textarea.value));
+        textarea.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            saveSegment(segment, textarea.value);
+          }
+        });
+        return el("div", {
+          class: "segment" + (segment.note ? " risky" : ""),
+          "data-segment": String(segment.id),
+        },
+          el("div", { class: "index", text: String(segment.seq_index + 1) }),
+          el("div", { class: "source", text: segment.source_text }),
+          el("div", { class: "target-wrap" }, textarea, segment.note ? el("div", { class: "note", text: segment.note }) : null),
+        );
+      });
+      if (state.segments.length > limit) {
+        rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
+      }
+      container.replaceChildren(...rows);
+    }
+
+    async function saveSegment(segment, value) {
+      if (value === segment.target_text) return;
+      try {
+        const updated = await api(`/api/segments/${segment.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ target_text: value }),
+        });
+        segment.target_text = updated.target_text;
+        const row = document.querySelector(`[data-segment="${segment.id}"]`);
+        if (row) {
+          row.classList.add("saved");
+          setTimeout(() => row.classList.remove("saved"), 900);
+        }
+        scheduleCount();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function scheduleCount() {
+      clearTimeout(state.countTimer);
+      state.countTimer = setTimeout(loadCount, 700);
+    }
+
+    async function loadCount() {
+      if (!state.doc) return;
+      const ruleId = $("rule-select").value;
+      const query = ruleId ? `?rule_id=${encodeURIComponent(ruleId)}` : "";
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/count${query}`);
+        $("counts").textContent = `原文 ${data.source.value} / 译文 ${data.target.value}（${data.rule.name}）`;
+      } catch (error) {
+        $("counts").textContent = "字数暂不可用";
+      }
+    }
+
+    async function exportDocument() {
+      if (!state.doc) return;
+      const button = $("export-btn");
+      button.disabled = true;
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/export`, { method: "POST" });
+        const skipped = data.report.skipped.length;
+        toast(`已导出：${data.rel_path}${skipped ? `，${skipped} 段保留原文` : ""}`, skipped ? "warn" : "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function uploadFile(file) {
+      if (!state.job) {
+        toast("先选一个任务", "warn");
+        return;
+      }
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/documents`, { method: "POST", body: form });
+        toast(`已导入 ${data.segment_count} 段`, "ok");
+        await selectJob(state.job.id);
+        await openDocument(data.document.id);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function saveRule() {
+      const name = $("rule-name").value.trim();
+      const formula = $("rule-formula").value.trim();
+      if (!name || !formula) {
+        toast("名称和公式都要填", "warn");
+        return;
+      }
+      const id = "custom_" + Date.now().toString(36);
+      try {
+        const rule = await api(`/api/counting-rules/${id}`, {
+          method: "PUT",
+          body: JSON.stringify({ name, formula, description: "自定义", is_default: false }),
+        });
+        await loadSettings();
+        $("rule-select").value = rule.id;
+        localStorage.setItem("aura.rule", rule.id);
+        updateRuleDesc();
+        $("rule-name").value = "";
+        $("rule-formula").value = "";
+        toast("口径已保存", "ok");
+        loadCount();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function init() {
+      bindTheme();
+      $("job-form").addEventListener("submit", createJob);
+      $("upload-btn").addEventListener("click", () => $("file-input").click());
+      $("file-input").addEventListener("change", (event) => {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (file) uploadFile(file);
+      });
+      $("export-btn").addEventListener("click", exportDocument);
+      $("rule-save").addEventListener("click", saveRule);
+      $("rule-select").addEventListener("change", () => {
+        localStorage.setItem("aura.rule", $("rule-select").value);
+        updateRuleDesc();
+        loadCount();
+      });
+      await loadSettings();
+      await loadJobs();
+    }
+
+    init().catch((error) => toast(error.message, "error"));
+  </script>
+</body>
+</html>

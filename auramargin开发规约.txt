@@ -1,0 +1,182 @@
+
+先把设计缺陷排查和可补齐的增强点讲清楚，再给出一份可以直接喂给 Coding Agent 的完整开发概念文档（已补入“浅色模式 = Apple 风格、深色模式 = xAI 风格”的视觉规范）。
+一、 现有设计里的 6 个潜在缺陷
+	1.	没有把“用户身份/权限/账期/邮箱授权码”的本地安全存储写死
+	•	邮箱授权码、LLM API Key 属于敏感凭证。如果只写进普通配置文件或明文落盘，后续做导出/迁移时容易误带出敏感信息，或被日志误打出来。Agent 需要明确敏感配置单独隔离存储，且日志严禁打印密钥/授权码。
+	2.	存量导入缺少“撤回/回滚与增量去重”机制
+	•	译者把整盘“老底”文件夹拖进来时，很可能选错目录、中途卡住，或者同一个文件夹点两次“吃老底”。没有幂等去重和一键撤回某次导入批次，库里很快会出现大量重复句对和脏数据。
+	3.	双栏编辑器缺少“术语强制替换/一键采纳建议”的交互细节
+	•	只有“改字”和“提示疑点”还不够傻瓜。长文档里如果某个词翻错了，译者应该能一键“把全文里这几个地方一起改过来”，而不是逐段翻找。
+	4.	邮件自动建单容易被“垃圾邮件/无关往来”污染
+	•	译者工作邮箱里常有广告、系统通知、闲聊。如果“带附件或含关键词”就自动建单，任务列表里会塞满废单。需要加“发件人白名单/标星/转入专属文件夹”等傻瓜过滤规则，不相关的邮件直接忽略或放进“待确认信箱”。
+	5.	“收款平账”缺少部分收款、多币种与汇率换算
+	•	精翻经常涉及美元/欧元/日元/港币，或者客户先付 50% 定金、交稿后再付 50% 尾款。如果只支持“单笔全额已付/未付”，遇到外币结算或分期付款就会卡壳。
+	6.	没有“本地数据损坏自检与一键备份/恢复”
+	•	纯本地意味着用户电脑崩溃、误删文件或断电时没有云端兜底。系统启动时应自动做轻量健康检查，并提供一键打包备份到指定目录（如移动硬盘/网盘同步文件夹）的功能。
+二、 值得补齐的 5 个高价值增强点
+	1.	双主题视觉系统（浅色 = Apple 风格，深色 = xAI 风格）
+	•	浅色模式（Apple HIG 风格）： 高留白、克制层级、柔和灰阶分割线、清晰排版、低视觉噪音，适合白天长时间校对、看合同与账单。
+	•	深色模式（xAI 风格）： 深邃纯黑/极深炭灰底色、高对比度冷白/银灰文字、锐利边界与极简科技感，适合夜间盯稿、低光环境沉浸翻译。
+	•	支持一键切换并跟随系统主题（prefers-color-scheme），同时持久化保存用户手动偏好。
+	2.	“客户画像卡”自动沉淀
+	•	每次跟某个客户合作，自动攒出他的常用计价、常见题材、偏爱文风、平均结款天数、历史欠款记录。下次同客户来信，顶部直接弹出一张极简小卡片，帮译者秒回记忆。
+	3.	交稿前“傻瓜体检清单”
+	•	不叫 QA 审计，叫“交稿前扫一眼”：只查 4 件事——① 还有没翻完的段落？② 数字/金额/日期有没有漏改或写错？③ 常用词有没有前后打架？④ 附件格式对不对？
+	4.	报价单与催款话术“一键复制/一键成稿”
+	•	算完价直接生成一段可直接发微信或邮件的报价话术（含字数、单价、交期、收款方式）；账期到了逾期未付，一键生成礼貌但清晰的催款提醒文案。
+	5.	“纯本地离线降级”提示
+	•	断网或 API 额度耗尽时，明确告诉用户“当前断网，但你可以继续看旧稿、查词句、改账本、写草稿，联网后再点继续翻译”。
+三、 完整开发概念文档（可直接交给 Coding Agent）
+# 产品架构与开发规范文档（面向 Coding Agent）
+
+## 1. 产品意图与核心约束（Product Intent & Hard Constraints）
+
+### 1.1 业务目标
+构建一套面向**精翻（Transcreation / 专业笔译）自由译者与小型分包团队**的**全本地化、端到端（End-to-End）单兵工作台**。覆盖从**邮件接单 $\rightarrow$ 规则报价 $\rightarrow$ 存量资产检索 + AI 精翻 $\rightarrow$ 交稿回传 $\rightarrow$ 应收账款与多渠道收款平账**的完整闭环。
+
+### 1.2 核心设计铁律（Agent 必须严格遵守）
+1. **极度傻瓜化（Zero-Jargon UX）：** 目标用户是非技术背景的语言工作者。严禁在 UI 中暴露“Token、向量化、正则、状态机、CAT、QA 审计、核销、幂等”等技术或重型行业黑话，全部转化为大白话按钮与提示（如“算报价”、“吃老底”、“交稿前扫一眼”、“记收款”、“撤回这次导入”）。
+2. **数据纯本地化（Local-First & Zero Cloud Storage）：** 所有业务文件、历史译文库、SQLite 数据库、收款凭证、操作日志均落盘于用户指定的本地根目录（Workspace）。网络请求**仅限** IMAP/SMTP 邮件收发与外部 LLM API 调用，严禁上传用户文档至任何第三方云存储。
+3. **跨平台无感运行（Mac & Windows）：** 同一套代码库同时兼容 macOS 与 Windows，采用“本地后端服务 + 本地浏览器 Web UI”形态，避免原生客户端双端打包与路径分隔符兼容陷阱（统一使用 `pathlib.Path`）。
+4. **容错优先与安全脱敏（Graceful Degradation & Secret Safety）：** 脏文件解析失败、邮件附件异常或 API 超时时，必须捕获异常并在前端给出大白话提示，**严禁导致本地后端进程崩溃退出**。邮箱授权码、API Key 等敏感凭证必须单独本地安全存储，日志与导出包中严禁明文泄露。
+
+---
+
+## 2. 视觉与交互设计规范（浅色 Apple 风 / 深色 xAI 风）
+
+系统必须支持**浅色模式**、**深色模式**与**跟随系统自动切换**，并在设置页与顶部栏提供一键切换开关，用户手动切换后持久化保存偏好。
+
+### 2.1 浅色模式（Apple 风格）
+* **视觉调性：** 借鉴 Apple Human Interface Guidelines（HIG）的克制、通透与秩序感。
+* **色彩与层次：** 以纯净白/极浅冷灰（如 `#FFFFFF`、`#F5F5F7`）为主背景，卡片采用微弱边框或柔和阴影分层，强调文本层级与留白呼吸感，避免花哨渐变与高饱和杂色。
+* **适用场景：** 白天明亮环境、长文校对、合同审阅与账目核对，追求低眼压与高可读性。
+
+### 2.2 深色模式（xAI 风格）
+* **视觉调性：** 借鉴 xAI 产品的深邃黑底、高对比度与硬朗极简科技感。
+* **色彩与层次：** 以深邃纯黑/极深炭灰（如 `#000000`、`#0A0A0C`、`#141417`）为主画布，搭配高对比度冷白/银灰正文与锐利 1px 细线边界，突出核心操作焦点与状态指示灯。
+* **适用场景：** 夜间工作、暗光环境沉浸式精翻与快速扫单，减少眩光干扰。
+
+---
+
+## 3. 端到端业务状态机与财务流转（End-to-End Pipeline）
+
+所有业务围绕唯一的 **`Job`（任务单）** 流转，状态严格限定为以下 5 个阶段：
+
+1. **`NEW_INQUIRY`（新来信/待报价）：** 监听邮箱拉取符合接单条件的邮件（支持按发件人白名单/关键词/专属文件夹过滤，无关邮件归入“待确认/已忽略”，不污染主列表），自动创建本地任务文件夹、保存原始附件、统计字数/页数，并根据预设报价规则生成初步报价与可复制报价话术。
+2. **`IN_PROGRESS`（翻译中）：** 译者确认接单后进入双栏精翻工作台。顶部展示精简“客户小档案”（历史单价、常见题材、结款习惯）；系统自动匹配历史存量资产提供词句与文风参考，支持段落级上下文 AI 精翻、划词润色、批量替换与修改留痕。
+3. **`READY_TO_DELIVER`（待交稿/交稿前检查）：** 交稿前自动运行“交稿前扫一眼”（未翻完段落、数字/金额/日期差异、常用词前后不一致、格式状态），高亮提示疑点供译者一键跳转修正或批量统一。
+4. **`DELIVERED_UNPAID`（已交稿/待收款）：** 导出保留原排版的译文文件，调用 SMTP 直接回复原邮件线程交稿。任务自动转入应收账款看板，记录交稿时间、应付账期与币种/汇率；逾期自动高亮并支持一键生成催款话术。
+5. **`SETTLED`（已平账）：** 译者通过微信/支付宝/银行卡收款后，上传收款截图（识别金额/时间）或手动录入收款（支持全额、分期/部分收款与多币种折算），完成平账归档，并将本次高质量终稿反哺入本地存量资产库。
+
+---
+
+## 4. 系统架构与本地数据目录规范
+
+### 4.1 逻辑架构
+* **前端层（Web UI）：** 本地单页应用（SPA），通过 `http://127.0.0.1:<port>` 访问。包含五大核心视图：**今日工作台（待办、报价单、催款与收款看板）**、**双栏精翻工作台**、**老底资产库（三层导入、批次管理、黑名单）**、**客户小档案**、**报价规则与外观/安全设置**。
+* **本地服务层（Local API Server）：** 负责邮件过滤与轮询、文档解析与格式还原、报价与分包利润计算、存量批次导入与全文检索、LLM 网关调度、本地数据库读写与备份校验。
+* **本地存储层（Local Storage）：** `SQLite`（结构化元数据、客户档案与账本） + 本地文件系统（原始附件、工作稿、终稿、收款截图、导入批次、日志）。
+
+### 4.2 本地工作区目录契约（Workspace Layout）
+
+```text
+<USER_WORKSPACE_ROOT>/
+├── db/
+│   └── studio.db                 # 唯一 SQLite 数据库文件
+├── secrets/
+│   └── credentials.enc.json      # 邮箱授权码、LLM API Key 等本地凭证存储
+├── jobs/
+│   └── YYYY-MM/
+│       └── <job_id>_<client>/    # 单个任务独立文件夹
+│           ├── raw/              # 邮件原始附件（只读备份）
+│           ├── refs/             # 本单客户发来的参考资料
+│           ├── work/             # 翻译过程切片与版本快照
+│           └── output/           # 最终导出交付文件与检查简报
+├── legacy_vault/                 # 存量资产库（用户拖入的“老底”）
+│   ├── batches/                  # 每次导入批次元数据与快照（支持按批次撤回）
+│   ├── aligned_pairs/            # 已确认的中英对照双语文件/词表
+│   ├── raw_archive/              # 未配对的散乱旧稿索引副本（不破坏原目录）
+│   └── blacklist.json            # 用户标记“以后别参考”的废稿/错词屏蔽列表
+├── receipts/                     # 收款凭证截图存档
+├── backups/                      # 本地一键备份归档包
+└── logs/
+    └── app.log                   # 本地运行与异常日志（严禁写入密钥/授权码）
+5. 核心模块与数据结构设计（Data Contracts）
+5.1 SQLite 核心表结构定义
+	1.	jobs（任务与账单主表）
+	•	id (TEXT PK), client_name (TEXT), client_email (TEXT), email_message_id (TEXT)
+	•	title (TEXT), domain_tag (TEXT), status (TEXT: 五大状态枚举)
+	•	word_count (INTEGER), page_count (INTEGER), unit_type (TEXT: per_1k_words / per_page / flat_fee)
+	•	currency (TEXT, 默认 CNY), fx_rate_to_cny (REAL, 默认 1.0)
+	•	base_price (REAL), surcharge_amount (REAL), final_quote (REAL, 应收总额)
+	•	paid_amount (REAL, 已收累计金额，支持部分收款), payment_status (TEXT: UNPAID / PARTIAL / PAID)
+	•	subcontractor_cost (REAL, 分包兼职成本), net_profit (REAL, 预计毛利)
+	•	deadline_at (DATETIME), delivered_at (DATETIME), due_date (DATE), paid_at (DATETIME)
+	•	workspace_rel_path (TEXT), created_at (DATETIME)
+	2.	pricing_rules（傻瓜化报价规则表）
+	•	id (INTEGER PK), rule_name (TEXT), client_name (TEXT, NULL 表示通用默认规则)
+	•	currency (TEXT, 默认 CNY), unit_type (TEXT), unit_price (REAL), min_charge (REAL, 起步价兜底)
+	•	urgent_24h_multiplier (REAL, 默认 1.5), urgent_48h_multiplier (REAL, 默认 1.3)
+	•	complex_format_surcharge_rate (REAL, 扫描件/复杂排版加价比例)
+	•	default_payment_days (INTEGER, 默认账期天数)
+	3.	client_profiles（客户小档案表）
+	•	client_name (TEXT PK), client_email (TEXT), preferred_style (TEXT, 风格偏好摘要)
+	•	common_domains (TEXT, 常见题材), avg_payment_days (REAL), total_orders (INTEGER), total_revenue (REAL), notes (TEXT)
+	4.	translation_segments（双栏精翻句段与审计留痕表）
+	•	id (INTEGER PK), job_id (TEXT FK), seq_index (INTEGER), doc_node_ref (TEXT)
+	•	source_text (TEXT), ai_draft_text (TEXT), final_text (TEXT)
+	•	is_confirmed (BOOLEAN), qa_warnings (TEXT, JSON 数组)
+	•	revision_history (TEXT, JSON 数组记录修改时间与前后快照)
+	5.	legacy_assets（存量资产三层索引表）
+	•	id (INTEGER PK), batch_id (TEXT, 导入批次号，支持整批撤回), content_hash (TEXT, 去重指纹)
+	•	asset_tier (TEXT: TIER1_ALIGNED / TIER2_SUSPECT_PAIR / TIER3_MONOLINGUAL_STYLE)
+	•	client_tag (TEXT), domain_tag (TEXT), source_file_path (TEXT)
+	•	source_text (TEXT), target_text (TEXT), quality_weight (INTEGER), is_blacklisted (BOOLEAN)
+5.2 关键业务模块逻辑规范
+模块 A：存量资产“三层容错导入器”（含批次撤回与去重）
+	•	输入： 用户选择文件或拖拽整个父级文件夹，生成唯一 batch_id。
+	•	去重与容错： 基于内容指纹跳过完全重复条目；记录导入明细，支持前端一键“撤回本批次导入”。
+	•	三层处理：
+	1.	第一层（直接入库）： 自动识别 .xlsx/.csv 双语表、双语对照 .docx、.tmx 文件，抽样前 5 条供确认后写入 TIER1_ALIGNED。
+	2.	第二层（疑似配对）： 扫描散乱子文件夹，推断 client_tag 与 domain_tag；将同目录下时间相近、长度比例合理的中英单语文件标记为 TIER2_SUSPECT_PAIR，进入待确认列表。
+	3.	第三层（单边兜底）： 无法配对的孤立旧稿索引为 TIER3_MONOLINGUAL_STYLE，翻译同类项目时作为文风参考上下文注入。
+模块 B：报价规则与分包算账引擎
+	•	优先匹配 pricing_rules 中 client_name 命中的专属规则，未命中则回退至通用默认规则。
+	•	计算公式： raw_total = max(min_charge, units * unit_price * urgency_multiplier * (1 + format_surcharge_rate))
+	•	支持分包成本录入并实时计算毛利；支持一键生成中英/中文报价与催款文本模板。
+模块 C：原排版解析与还原（Format-Preserving Pipeline）
+	•	优先保障 .docx、.xlsx、.pptx 的节点级文本替换（保留字体、字号、颜色、表格结构与页眉页脚）。
+	•	可编辑 .pdf 提取文本块定位处理；扫描件/图片 PDF 走 OCR 或视觉识别并自动触发“复杂格式加价提示”。
+模块 D：本地备份与健康自检
+	•	启动时检查目录结构、studio.db 完整性与网络/API 可达性，遇异常给出大白话状态提示。
+	•	提供一键生成本地备份包（含数据库与关键业务目录），支持导出普通表格账本。
+6. 技术选型清单（Tech Stack）
+层级	选型方案	选型理由
+后端框架	Python 3.11+ / FastAPI / Uvicorn	AI 编写准确率高；异步处理邮件轮询与并发翻译稳健。
+本地数据库	SQLite 3 + FTS5	单文件零配置，内置 FTS5 全文检索，满足毫秒级本地词句匹配。
+前端界面	React + Vite + Tailwind CSS + Lucide Icons（构建后由 FastAPI 静态托管）	易于实现 Apple 浅色与 xAI 深色两套主题令牌（Design Tokens）及一键切换。
+文档解析/导出	python-docx / openpyxl / python-pptx / PyMuPDF (fitz)	支持按节点/单元格就地回填，最大限度保留原始排版。
+邮件收发	Python 标准库 imaplib + smtplib + email	零额外依赖，支持主流邮箱授权码与原线程回复（In-Reply-To / References）。
+LLM 接入层	OpenAI Python SDK（兼容标准 Chat Completions 协议）	统一封装 base_url、api_key、model_name，支持切换精翻模型、轻量模型与视觉识别模型。
+桌面轻封装（可选）	PyInstaller（阶段二打包为单文件可执行程序）	初期内测直接用一键启动脚本，跑通后再打包为独立可执行文件分发。
+7. 分阶段开发指令（供 Agent 逐步执行）
+请 Agent 按以下 Milestone 顺序逐步开发与自测，严禁跳步一次性生成全部代码。每完成一个阶段，必须使用模拟脏数据验证通过后再进入下一阶段：
+	•	Milestone 1：数据底座、主题框架与报价引擎
+	•	初始化 <USER_WORKSPACE_ROOT> 目录结构、本地凭证隔离存储、studio.db 表结构与启动健康自检/一键备份。
+	•	实现 .docx / .xlsx / .pdf 字数统计、报价规则计算、分包毛利测算与报价/催款话术生成。
+	•	搭建前端基础框架，完成 Apple 浅色模式 与 xAI 深色模式 主题令牌与一键切换。
+	•	Milestone 2：存量资产“三层导入器”与本地检索引擎
+	•	实现文件夹拖拽扫描、内容去重、批次记录与一键撤回、双语表自动抽取、散乱文件疑似配对与 SQLite FTS5 全文索引。
+	•	实现黑名单过滤与客户小档案自动沉淀。
+	•	Milestone 3：双栏精翻工作台与原格式导出
+	•	搭建双栏精翻编辑器，接入兼容 Chat Completions 的上下文精翻管道（挂载 TIER1 词句与 TIER3 文风参考），支持划词润色、批量替换、修改留痕与“交稿前扫一眼”。
+	•	实现原排版文档导出与离线降级提示。
+	•	Milestone 4：IMAP/SMTP 邮件闭环与收款平账
+	•	接入邮件过滤与轮询自动建单、一键回复报价单、交稿原线程邮件回传。
+	•	实现应收账款逾期提醒、多币种与部分收款平账、收款截图识别与终稿反哺入库。
+---
+
+<ElicitationsGroup message="拿到这份完整开发文档后，接下来可以按这个节奏往下推：">
+  <Elicitation label="生成 Milestone 1 的启动提示词与目录骨架" query="基于这份开发概念文档，帮我生成一段专门用于让 Coding Agent 执行 Milestone 1 的详细开发提示词，并给出初始项目文件目录结构。"/>
+  <Elicitation label="细化 Apple 浅色与 xAI 深色主题色板" query="帮我细化这份翻译工作台在 Apple 浅色模式与 xAI 深色模式下的具体颜色变量（背景、卡片、边框、主次文字、状态色）与排版规范。"/>
+</ElicitationsGroup>

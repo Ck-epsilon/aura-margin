@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+from app.api import documents as documents_api
+from app.api import health as health_api
+from app.api import jobs as jobs_api
+from app.api import settings as settings_api
+from app.config import APP_NAME, APP_VERSION, Settings, load_settings
+from app.security import LocalGuard
+from app.store.db import Database
+from app.store.seed import seed_rules
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    settings.ensure_layout()
+    database = Database(settings.db_path)
+    database.migrate()
+    seed_rules(database)
+
+    app = FastAPI(
+        title=APP_NAME,
+        version=APP_VERSION,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.settings = settings
+    app.state.db = database
+
+    app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
+    for module in (health_api, jobs_api, documents_api, settings_api):
+        app.include_router(module.router, prefix="/api")
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> str:
+        return render_index(settings)
+
+    return app
+
+
+def render_index(settings: Settings) -> str:
+    template = (settings.web_dir / "index.html").read_text(encoding="utf-8")
+    return template.replace("__STUDIO_TOKEN__", settings.token).replace(
+        "__STUDIO_PORT__", str(settings.port)
+    )

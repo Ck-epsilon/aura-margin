@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import secrets
+from pathlib import Path
+
+import pytest
+from docx import Document
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+
+
+@pytest.fixture()
+def settings(tmp_path: Path) -> Settings:
+    value = Settings(root=tmp_path / "workspace", port=17860, token=secrets.token_urlsafe(8))
+    value.ensure_layout()
+    return value
+
+
+@pytest.fixture()
+def client(settings: Settings) -> TestClient:
+    app = create_app(settings)
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as test_client:
+        test_client.headers.update({"x-studio-token": settings.token})
+        yield test_client
+
+
+@pytest.fixture()
+def sample_docx(tmp_path: Path) -> Path:
+    path = tmp_path / "sample.docx"
+    document = Document()
+    document.add_heading("服务协议 / Service Agreement", level=1)
+
+    rich = document.add_paragraph()
+    rich.add_run("本协议由")
+    bold = rich.add_run("甲方")
+    bold.bold = True
+    rich.add_run("与乙方于二〇二五年签署。")
+
+    document.add_paragraph("第二条 付款方式：合同签署后三十日内付清。")
+
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "项目"
+    table.cell(0, 1).text = "金额"
+    table.cell(1, 0).text = "翻译服务"
+    table.cell(1, 1).text = "1,000 元"
+
+    document.sections[0].header.paragraphs[0].text = "页眉：保密"
+    document.save(path)
+    return path
