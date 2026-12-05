@@ -14,16 +14,20 @@
 
 ## 跑起来
 
-需要 Python 3.11+（开发用 3.13.2）。
+双击项目根目录的 `start.cmd`。它会启动服务并自动打开浏览器，关掉那个窗口就停止服务。
+
+需要 Python 3.11+（开发用 3.13.2）。只有首次运行会创建 `.venv` 并装依赖。
+
+也可以手动启动：
 
 ```powershell
 cd backend
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python run.py
 ```
 
-打开 `http://127.0.0.1:17860`。数据默认落在 `~/AuraMargin`，可用环境变量 `AURA_MARGIN_ROOT` 指定别处。
+地址是 `http://127.0.0.1:17860`。注意：光点链接不会启动服务，服务没在跑就是空白页或打不开。
+
+数据默认落在 `~/AuraMargin`，可用环境变量 `AURA_MARGIN_ROOT` 指定别处。
 
 服务只监听 `127.0.0.1`；接口要求页面加载时注入的 token，并校验 Host 与 Origin，外部网页无法调用。
 
