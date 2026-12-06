@@ -98,7 +98,9 @@ def test_export_passes_when_every_segment_is_translated(client: TestClient, samp
     for segment in segments:
         client.patch(f"/api/segments/{segment['id']}", json={"target_text": f"译文 {segment['seq_index']}"})
 
-    response = client.post(f"/api/documents/{document['id']}/export")
+    # 这份样例里的数字没带进译文，会触发数字保真闸门；本用例只验证全译后的导出统计，
+    # 保真拦截由 test_export_gate.py 覆盖，所以这里显式放行。
+    response = client.post(f"/api/documents/{document['id']}/export?force=true")
     assert response.status_code == 200, response.text
     report = response.json()["report"]
     assert report["rewritten"] == len(segments)

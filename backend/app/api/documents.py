@@ -244,18 +244,41 @@ def export_document(
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
     facts = _document_facts(db, document_id, parsed)
+    with db.session() as conn:
+        segment_rows = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
+                (document_id,),
+            ).fetchall()
+        ]
+    with db.session() as conn:
+        terms = [dict(row) for row in conn.execute("SELECT * FROM glossary ORDER BY source_term")]
+    report = qa.check(
+        parsed.blocks, segment_rows, json.loads(document["flags"] or "[]"), terms
+    )
+    blocking = [
+        item
+        for item in report["issues"]
+        if item["kind"] in {"number", "placeholder", "link"}
+    ]
+    if blocking and not force:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": f"有 {len(blocking)} 处数字/占位符/链接与原文不一致，检查后再导出",
+                "issues": blocking[:20],
+                **facts,
+            },
+        )
     if facts["untranslated"] and not force and not reviewed_only:
         raise HTTPException(status_code=409, detail=facts)
 
-    with db.session() as conn:
-        sql = (
-            "SELECT anchor, target_text FROM segments"
-            " WHERE document_id = ? AND TRIM(target_text) <> ''"
-        )
-        if reviewed_only:
-            sql += " AND reviewed = 1"
-        sql += " ORDER BY seq_index"
-        rows = conn.execute(sql, (document_id,)).fetchall()
+    rows = [
+        row
+        for row in segment_rows
+        if row["target_text"].strip() and (not reviewed_only or row["reviewed"])
+    ]
     texts = {row["anchor"]: row["target_text"] for row in rows}
     if reviewed_only and not texts:
         raise HTTPException(status_code=400, detail="没有标记为已审的译文，先把段落标成已审再导出")

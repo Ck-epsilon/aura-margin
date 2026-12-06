@@ -2207,9 +2207,15 @@
       } catch (error) {
         if (error.status === 409 && error.detail && !forced) {
           const detail = error.detail;
-          const lines = [`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`];
-          if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
-          if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，改写后链接会消失。`);
+          const lines = [];
+          if (detail.message) lines.push(detail.message);
+          else lines.push(`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`);
+          if (Array.isArray(detail.issues) && detail.issues.length) {
+            lines.push(...detail.issues.slice(0, 6).map((item) => `· ${item.message}`));
+          } else {
+            if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
+            if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，改写后链接会消失。`);
+          }
           lines.push("仍然导出吗？");
           if (await confirmDialog(lines.join("\n"))) await exportDocument(true);
           return;
