@@ -85,6 +85,18 @@
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
+  .topbar details.menu { display: flex; align-items: center; height: 34px; margin-top: 0; }
+  .topbar > button:not(.edition-badge),
+  .topbar details.menu > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    line-height: 1;
+  }
+  .topbar details.menu > summary { height: 34px; }
   .brand { font-weight: 600; letter-spacing: -.02em; }
   .brand span { margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
