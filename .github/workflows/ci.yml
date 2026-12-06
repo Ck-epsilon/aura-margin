@@ -80,4 +80,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
           }
-          gh release upload $tag dist/*.zip dist/*.sha256 --clobber
+          gh release upload $tag dist/*.zip dist/*.sha256 --clobber`n          gh release edit $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md

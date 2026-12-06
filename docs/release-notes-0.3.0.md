@@ -3,9 +3,9 @@
 Windows 与 macOS 两个包，共用同一份后端与前端代码。
 
 - Windows: `AuraMargin-0.3.0-win64.zip`
-  SHA256: `B4486290D5EF188C21F8D16A2ECB7E79B9E23E0552A5F715A57F3ECF5D193A96`
+  SHA256: 见 release 附带的 `.sha256` 文件
 - macOS: `AuraMargin-0.3.0-macos.zip`
-  SHA256: `153FA2C68533F38F34CA56E04697EC9ED07C4857104EEB6CF476DB5B8995E5EF`
+  SHA256: 见 release 附带的 `.sha256` 文件
 
 ## 修复（bug-hunt）
 
