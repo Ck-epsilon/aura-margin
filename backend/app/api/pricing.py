@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.core import pricing
 from app.core.util import new_id, now_iso
 from app.documents import counting
-from app.documents import parse_document
+from app.documents.cache import parse_cached
 from app.store.db import Database
 
 router = APIRouter()
@@ -100,7 +100,7 @@ def job_units(db: Database, root, job_id: str, rule: dict) -> tuple[Decimal, dic
         path = root / row["rel_path"]
         if not path.exists():
             continue
-        parsed = parse_document(path)
+        parsed = parse_cached(path, root / "cache" / "parse")
         text = "\n".join(block.text for block in parsed.blocks)
         unit_counts = counting.count_text(text)
         for key, value in unit_counts.items():

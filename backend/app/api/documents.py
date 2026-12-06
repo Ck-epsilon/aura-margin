@@ -13,7 +13,7 @@ from app.core.ingest import IngestError, ingest_document
 from app.core.util import now_iso
 from app.documents import INGEST_SUFFIXES, counting
 from app.documents import export_document as render_document
-from app.documents import parse_document as parse_any
+from app.documents.cache import parse_cached
 from app.documents.common import ParsedDocument
 from app.store.db import Database
 from app.store.files import relative_to_root
@@ -239,7 +239,7 @@ def export_document(
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
 
     try:
-        parsed = parse_any(source_path)
+        parsed = parse_cached(source_path, settings.root / "cache" / "parse")
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
@@ -311,7 +311,7 @@ def check_document(document_id: str, request: Request) -> dict:
     if not path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
     try:
-        parsed = parse_any(path)
+        parsed = parse_cached(path, settings.root / "cache" / "parse")
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
@@ -412,7 +412,7 @@ def count_document(document_id: str, request: Request, rule_id: str | None = Non
     if not path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
 
-    parsed = parse_any(path)
+    parsed = parse_cached(path, settings.root / "cache" / "parse")
     source_text = "\n".join(block.text for block in parsed.blocks)
     target_text = "\n".join(_target_texts(db, document_id))
     return _count_payload(rule, source_text, target_text)
