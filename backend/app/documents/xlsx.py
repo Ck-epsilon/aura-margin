@@ -95,7 +95,16 @@ def _apply_font(cell, font: dict) -> None:
     cell.font = current
 
 
-def apply(source: Path, destination: Path, texts: dict[str, str], *, font: dict | None = None) -> ExportReport:
+def apply(
+    source: Path,
+    destination: Path,
+    texts: dict[str, str],
+    *,
+    font: dict | None = None,
+    mode: str = "translation",
+) -> ExportReport:
+    if mode not in ("translation", "bilingual"):
+        raise ValueError("导出模式只能是 translation 或 bilingual")
     workbook = openpyxl.load_workbook(source, data_only=False)
     report = ExportReport()
     seen: set[str] = set()
@@ -109,6 +118,27 @@ def apply(source: Path, destination: Path, texts: dict[str, str], *, font: dict 
                 for col_index, cell in enumerate(row, start=1):
                     anchor = _anchor(sheet_index, row_index, col_index)
                     text = texts.get(anchor)
+                    if mode == "bilingual":
+                        if text is None:
+                            report.untouched += 1
+                            continue
+                        seen.add(anchor)
+                        if _is_formula(cell):
+                            report.untouched += 1
+                            continue
+                        original = cell.value
+                        source_text = "" if original is None else str(original)
+                        merged = f"{source_text}\n{text}" if source_text.strip() else text
+                        cell.value = merged
+                        if isinstance(merged, str) and merged.startswith("="):
+                            cell.data_type = "s"
+                        alignment = copy(cell.alignment)
+                        alignment.wrap_text = True
+                        cell.alignment = alignment
+                        if font:
+                            _apply_font(cell, font)
+                        report.rewritten += 1
+                        continue
                     if text is None:
                         if _is_formula(cell):
                             report.untouched += 1  # 公式保留原样

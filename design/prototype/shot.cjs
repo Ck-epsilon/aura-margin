@@ -38,6 +38,10 @@ const jobs = [
       const el = await page.$("#screen-work");
       await el.screenshot({ path: path.join(root, "work-apple-collapsed.png") });
       await page.click("#expand-btn");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await page.click("#export-toggle");
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      await el.screenshot({ path: path.join(root, "work-apple-export.png") });
     }
   }
   console.log("shots ok");

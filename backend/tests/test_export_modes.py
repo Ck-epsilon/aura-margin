@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from docx import Document
+from openpyxl import Workbook, load_workbook
+from pptx import Presentation
+from pptx.util import Inches
+
+from app.documents import docx as word
+from app.documents import pptx as slides
+from app.documents import xlsx as sheets
+
+
+def test_docx_bilingual_keeps_source_and_inserts_translation(
+    sample_docx: Path, tmp_path: Path
+) -> None:
+    destination = tmp_path / "out" / "bilingual.docx"
+    report = word.apply(
+        sample_docx,
+        destination,
+        {"body/p[2]": "第二条：三十日内付款。"},
+        mode="bilingual",
+    )
+
+    assert report.rewritten == 1
+    paragraphs = [paragraph.text for paragraph in Document(str(destination)).paragraphs]
+    source = "第二条 付款方式：合同签署后三十日内付清。"
+    index = paragraphs.index(source)
+    assert paragraphs[index + 1] == "第二条：三十日内付款。"
+    assert "服务协议 / Service Agreement" in paragraphs
+
+
+def test_xlsx_bilingual_writes_both_in_one_cell(tmp_path: Path) -> None:
+    source = tmp_path / "pairs.xlsx"
+    workbook = Workbook()
+    workbook.active["A1"] = "Hello"
+    workbook.active["B1"] = "World"
+    workbook.save(source)
+
+    destination = tmp_path / "out" / "pairs-bilingual.xlsx"
+    report = sheets.apply(
+        source,
+        destination,
+        {"sheet[0]/r[1]/c[1]": "你好"},
+        mode="bilingual",
+    )
+
+    assert report.rewritten == 1
+    exported = load_workbook(destination)
+    cell = exported.active["A1"]
+    assert cell.value == "Hello\n你好"
+    assert cell.alignment.wrap_text is True
+    assert exported.active["B1"].value == "World"
+    exported.close()
+
+
+def test_pptx_bilingual_duplicates_paragraph(tmp_path: Path) -> None:
+    source = tmp_path / "deck.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    frame = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
+    frame.text_frame.text = "Hello"
+    presentation.save(source)
+
+    parsed = slides.parse(source)
+    anchor = parsed.blocks[0].anchor
+    destination = tmp_path / "out" / "deck-bilingual.pptx"
+    report = slides.apply(source, destination, {anchor: "你好"}, mode="bilingual")
+
+    assert report.rewritten == 1
+    exported = Presentation(str(destination))
+    texts = [
+        paragraph.text
+        for shape in exported.slides[0].shapes
+        if shape.has_text_frame
+        for paragraph in shape.text_frame.paragraphs
+    ]
+    assert "Hello" in texts
+    assert "你好" in texts
+
+
+def test_export_rejects_unknown_mode(client, sample_docx: Path, upload_doc) -> None:
+    job = client.post("/api/jobs", json={"title": "模式"}).json()
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+
+    response = client.post(f"/api/documents/{document['id']}/export?mode=sideways")
+    assert response.status_code == 400
+    assert "translation" in response.json()["detail"]

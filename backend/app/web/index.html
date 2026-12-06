@@ -454,6 +454,24 @@
   .docbar-actions .counts,
   .docbar-actions .density { flex: none; white-space: nowrap; }
   .docbar-actions::-webkit-scrollbar { height: 0; }
+  .export-split { position: relative; display: flex; align-items: center; }
+  .export-split > button { height: 32px; box-sizing: border-box; }
+  #export-btn { border-radius: 9px 0 0 9px; }
+  #export-mode-btn { width: 28px; padding: 0; border-radius: 0 9px 9px 0; border-left: 1px solid rgba(0, 0, 0, .22); }
+  .export-menu {
+    position: absolute; right: 0; top: 36px; z-index: 50; width: 236px;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: var(--shadow);
+  }
+  .export-menu button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 8px 10px; text-align: left; border: 0; background: transparent;
+    color: var(--text); border-radius: 7px; font-size: 12.5px;
+  }
+  .export-menu button:hover { background: var(--panel-2); }
+  .export-menu button.active { color: var(--signal); }
+  .export-menu small { color: var(--muted); font-size: 10.5px; }
   .doc-name { font-weight: 600; letter-spacing: -.01em; }
   .flags { display: flex; gap: 6px; flex-wrap: wrap; }
   .flag {
@@ -1015,7 +1033,18 @@
           <label class="muted small" style="display:flex;align-items:center;gap:4px;flex:none">
             <input type="checkbox" id="export-reviewed" style="width:auto" /> 只导已审
           </label>
-          <button type="button" class="primary" id="export-btn">导出</button>
+          <div class="export-split" id="export-split">
+            <button type="button" class="primary" id="export-btn" title="当前：仅导出译文">导出</button>
+            <button type="button" class="primary" id="export-mode-btn" title="选择导出方式" aria-label="选择导出方式">▾</button>
+            <div class="export-menu" id="export-menu" hidden>
+              <button type="button" data-export-mode="translation">
+                仅导出译文<small>未译段落留空</small>
+              </button>
+              <button type="button" data-export-mode="bilingual">
+                原文 + 译文对照<small>原文保留，译文紧随其后</small>
+              </button>
+            </div>
+          </div>
           <details class="menu" id="job-menu">
             <summary>更多</summary>
             <div class="menu-panel">
@@ -2629,16 +2658,17 @@
     async function exportDocument(force = false) {
       if (!state.doc) return;
       const forced = force === true;
+      const mode = currentExportMode();
       const button = $("export-btn");
       button.disabled = true;
       try {
-        const params = [];
+        const params = [`mode=${mode}`];
         if (forced) params.push("force=true");
         if ($("export-reviewed").checked) params.push("reviewed_only=true");
-        const query = params.length ? `?${params.join("&")}` : "";
+        const query = `?${params.join("&")}`;
         const data = await api(`/api/documents/${state.doc.id}/export${query}`, { method: "POST" });
         const report = data.report;
-        const parts = [`已导出：${data.rel_path}`];
+        const parts = [`已导出${mode === "bilingual" ? "对照版" : "译文"}：${data.rel_path}`];
         if (report.cleared) parts.push(`${report.cleared} 段未译已留空`);
         if (report.links_removed) parts.push(`${report.links_removed} 段超链接已移除`);
         if (report.untouched) parts.push(`${report.untouched} 段未动`);
@@ -2648,7 +2678,11 @@
           const detail = error.detail;
           const lines = [];
           if (detail.message) lines.push(detail.message);
-          else lines.push(`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`);
+          else if (mode === "bilingual") {
+            lines.push(`还有 ${detail.untranslated} 段没翻译。对照版会保留这些原文。`);
+          } else {
+            lines.push(`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`);
+          }
           if (Array.isArray(detail.issues) && detail.issues.length) {
             lines.push(...detail.issues.slice(0, 6).map((item) => `· ${item.message}`));
           } else {
@@ -2663,6 +2697,25 @@
       } finally {
         button.disabled = false;
       }
+    }
+
+    function currentExportMode() {
+      return localStorage.getItem("aura.exportMode") === "bilingual" ? "bilingual" : "translation";
+    }
+
+    function defaultExportMode(mode) {
+      const value = mode === "bilingual" ? "bilingual" : "translation";
+      localStorage.setItem("aura.exportMode", value);
+      updateExportMode();
+    }
+
+    function updateExportMode() {
+      const mode = currentExportMode();
+      const button = $("export-btn");
+      button.title = mode === "bilingual" ? "当前：原文 + 译文对照" : "当前：仅导出译文";
+      document.querySelectorAll("#export-menu [data-export-mode]").forEach((option) => {
+        option.classList.toggle("active", option.dataset.exportMode === mode);
+      });
     }
 
     function formFor(file) {
@@ -3923,6 +3976,21 @@
         if (file) uploadFile(file);
       });
       $("export-btn").addEventListener("click", () => exportDocument());
+      $("export-mode-btn").addEventListener("click", (event) => {
+        event.stopPropagation();
+        $("export-menu").hidden = !$("export-menu").hidden;
+      });
+      $("export-menu").addEventListener("click", (event) => {
+        const option = event.target.closest("[data-export-mode]");
+        if (!option) return;
+        defaultExportMode(option.dataset.exportMode);
+        $("export-menu").hidden = true;
+        exportDocument();
+      });
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest("#export-split")) $("export-menu").hidden = true;
+      });
+      updateExportMode();
       $("quote-btn").addEventListener("click", () => openQuote());
       $("quote-close").addEventListener("click", () => {
         $("quote-sheet").hidden = true;

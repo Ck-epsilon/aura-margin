@@ -48,7 +48,7 @@
     -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
     border: 1px solid var(--stroke);
     box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .85);
-    animation: rise .9s cubic-bezier(.16, 1, .3, 1) both;
+    animation: rise .9s cubic-bezier(.22, 1.18, .36, 1) both;
   }
   .window::after {
     content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 9;
@@ -116,7 +116,7 @@
   /* sidebar */
   .sidebar {
     width: 268px; flex: none; padding: 16px 12px;
-    transition: width .45s cubic-bezier(.16, 1, .3, 1), padding .45s cubic-bezier(.16, 1, .3, 1); display: flex; flex-direction: column; gap: 8px;
+    transition: width .52s cubic-bezier(.34, 1.56, .64, 1), padding .52s cubic-bezier(.34, 1.56, .64, 1); display: flex; flex-direction: column; gap: 8px;
     background: rgba(255, 255, 255, .26);
     border-right: 1px solid rgba(255, 255, 255, .5);
   }
@@ -164,7 +164,7 @@
   .job {
     padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 3px;
     border: 1px solid transparent; cursor: pointer;
-    transition: background .18s, box-shadow .18s, transform .18s cubic-bezier(.16, 1, .3, 1);
+    transition: background .18s, box-shadow .18s, transform .28s cubic-bezier(.34, 1.56, .64, 1);
     animation: rise .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 55ms + 120ms);
   }
   .job:hover { background: rgba(255, 255, 255, .45); transform: translateY(-1px); }
@@ -181,6 +181,26 @@
   .main { flex: 1; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
   .docbar { display: flex; align-items: flex-start; gap: 14px; padding: 2px 4px 0; }
   .btn.tinted { background: rgba(0, 113, 227, .1); border-color: rgba(0, 113, 227, .22); color: var(--accent); }
+  .export-split { position: relative; display: flex; align-items: center; }
+  .export-split .export-caret { width: 30px; padding: 0; border-radius: 0 9px 9px 0; border-left: 1px solid rgba(0, 113, 227, .18); }
+  .export-split #export-btn { border-radius: 9px 0 0 9px; }
+  .export-menu {
+    position: absolute; right: 0; top: 38px; z-index: 60; width: 228px;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px;
+    border-radius: 12px; background: rgba(255, 255, 255, .82);
+    -webkit-backdrop-filter: blur(26px) saturate(180%); backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 18px 46px rgba(20, 26, 40, .18), inset 0 1px 0 #fff;
+    animation: fadeUp .24s cubic-bezier(.34, 1.56, .64, 1) both;
+  }
+  .export-menu button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 8px 10px; border: 0; background: transparent; border-radius: 8px;
+    color: var(--ink); font: 500 12.5px/1.2 var(--font); text-align: left;
+  }
+  .export-menu button:hover { background: rgba(0, 113, 227, .08); }
+  .export-menu button.active { color: var(--accent); }
+  .export-menu small { color: var(--subtle); font-size: 10.5px; }
   .doc-h1 { font: 600 26px/1.2 var(--font); letter-spacing: -.02em; }
   .doc-sub { margin-top: 4px; display: flex; gap: 8px; align-items: center; font: 12px/1 var(--font); color: var(--subtle); }
   .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
@@ -192,7 +212,7 @@
     transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s, background .18s;
   }
   .btn:hover { background: rgba(255, 255, 255, .8); box-shadow: 0 6px 18px rgba(20, 26, 40, .12), inset 0 1px 0 #fff; }
-  .btn:active { transform: scale(.97); }
+  .btn:active { transform: scale(.94); }\n  .btn { transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), box-shadow .18s, background .18s; }
   .btn.primary {
     background: var(--accent); border-color: transparent; color: #fff;
     box-shadow: 0 6px 18px rgba(0, 113, 227, .35), inset 0 1px 0 rgba(255, 255, 255, .3);
@@ -206,7 +226,7 @@
     display: block; height: 100%; width: 0; border-radius: inherit;
     background: linear-gradient(90deg, #0a84ff, #64d2ff);
     box-shadow: 0 0 12px rgba(10, 132, 255, .35);
-    transition: width 1.2s cubic-bezier(.16, 1, .3, 1);
+    transition: width 1.2s cubic-bezier(.34, 1.3, .64, 1);
   }
   .progress .pct { font: 600 12px/1 var(--mono); color: var(--muted); min-width: 78px; text-align: right; }
   .progress .done-chip { display: none; }
@@ -229,7 +249,7 @@
   .segmented .pill {
     position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 8px;
     background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12);
-    transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), width .35s cubic-bezier(.16, 1, .3, 1);
+    transition: transform .42s cubic-bezier(.34, 1.56, .64, 1), width .38s cubic-bezier(.16, 1, .3, 1);
   }
   .segmented button {
     position: relative; z-index: 1; height: 26px; padding: 0 12px; border: 0; background: none;
@@ -357,7 +377,7 @@
     position: relative; padding: 18px; border-radius: 18px; display: flex; flex-direction: column; gap: 10px;
     background: rgba(255, 255, 255, .62); border: 1px solid rgba(255, 255, 255, .85);
     box-shadow: 0 10px 30px rgba(20, 26, 40, .09), inset 0 1px 0 #fff;
-    transition: transform .25s cubic-bezier(.16, 1, .3, 1), box-shadow .25s;
+    transition: transform .3s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s;
     animation: rise .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 60ms + 100ms);
   }
   .task:hover { transform: translateY(-3px); box-shadow: 0 18px 44px rgba(20, 26, 40, .15), inset 0 1px 0 #fff; }
@@ -513,12 +533,12 @@
     <div class="body">
       <div class="sidebar">
         <div class="rail-top">
-          <button class="rail-btn" id="expand-btn" title="展开侧栏 (⌘\)">⟩</button>
+          <button class="rail-btn" id="expand-btn" data-tip="展开侧栏 · ⌘\">⟩</button>
         </div>
-        <div class="side-head"><b>任务</b><span>04 / 12</span><button class="collapse-btn" id="collapse-btn" title="收起侧栏 (⌘\)">⟨</button></div>
-        <div class="new-task">＋ 新建任务</div>
+        <div class="side-head"><b>任务</b><span>04 / 12</span><button class="collapse-btn" id="collapse-btn" data-tip="收起侧栏 · ⌘\">⟨</button></div>
+        <div class="new-task" data-tip="新建任务">＋ 新建任务</div>
         <div class="job-list">
-          <div class="job active" style="--i:0"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 68%</div></div>
+          <div class="job active" style="--i:0" data-tip="供应商服务协议 · 68%"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 68%</div></div>
           <div class="job" style="--i:1"><div class="t"><i></i>M1 报价验收</div><div class="m">内部 · 12 段 · 100%</div></div>
           <div class="job" style="--i:2"><div class="t"><i></i>产品手册 2027</div><div class="m">李四 · 208 段 · 12%</div></div>
           <div class="job" style="--i:3"><div class="t"><i></i>保密协议（英译中）</div><div class="m">王五 · 27 段 · 待报价</div></div>
@@ -533,10 +553,17 @@
             <div class="doc-sub"><span>305 原文 / 208 译文</span><span>·</span><span>未审 12</span><span>·</span><span>术语锁 6</span></div>
           </div>
           <div class="actions">
-            <button class="btn">导入</button>
-            <button class="btn primary" id="ai-btn">✦ AI 翻译</button>
-            <button class="btn">交稿检查</button>
-            <button class="btn tinted">导出</button>
+            <button class="btn" data-tip="导入 DOCX / XLSX / PPTX / PDF">导入</button>
+            <button class="btn primary" id="ai-btn" data-tip="翻译下一个空段">✦ AI 翻译</button>
+            <button class="btn" data-tip="数字 / 占位符 / 链接核对">交稿检查</button>
+            <div class="export-split">
+              <button class="btn tinted" id="export-btn">导出</button>
+              <button class="btn tinted export-caret" id="export-toggle" data-tip="选择导出方式">▾</button>
+              <div class="export-menu" id="export-menu" hidden>
+                <button data-export-mode="translation">仅导出译文<small>未译段落留空</small></button>
+                <button data-export-mode="bilingual">原文 + 译文对照<small>原文保留，译文紧随其后</small></button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -549,8 +576,8 @@
           <div class="sheet-head">
             <div class="segmented" id="segmented">
               <span class="pill"></span>
-              <button class="active">对照</button>
-              <button>仅译文</button>
+              <button class="active" data-tip="原文与译文并排">对照</button>
+              <button data-tip="只看译文">仅译文</button>
             </div>
             <div class="summary">28 / 41 · 68%</div>
           </div>
@@ -577,9 +604,9 @@
 
       <div class="inspector">
         <div class="tabs" id="tabs">
-          <button class="tab active" data-tab="terms">术语</button>
-          <button class="tab" data-tab="memory">老底</button>
-          <button class="tab" data-tab="ai">AI</button>
+          <button class="tab active" data-tab="terms" data-tip="本段命中的锁定术语">术语</button>
+          <button class="tab" data-tab="memory" data-tip="相似历史句对">老底</button>
+          <button class="tab" data-tab="ai" data-tip="语气与下一步建议">AI</button>
         </div>
         <div class="panel" id="panel-terms">
           <div class="card">
@@ -770,11 +797,8 @@
     </div>
     <div class="body">
       <div class="sidebar">
-        <div class="rail-top">
-          <button class="rail-btn" id="expand-btn" title="展开侧栏 (⌘\)">⟩</button>
-        </div>
-        <div class="side-head"><b>任务</b><span>04 / 12</span><button class="collapse-btn" id="collapse-btn" title="收起侧栏 (⌘\)">⟨</button></div>
-        <div class="new-task">＋ 新建任务</div>
+        <div class="side-head"><b>任务</b><span>04 / 12</span></div>
+        <div class="new-task" data-tip="新建任务">＋ 新建任务</div>
         <div class="job-list">
           <div class="job active"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 100%</div></div>
           <div class="job"><div class="t"><i></i>M1 报价验收</div><div class="m">内部 · 12 段 · 100%</div></div>
@@ -784,14 +808,14 @@
       <div class="main">
         <div class="docbar">
           <div><div class="doc-h1">供应商服务协议</div><div class="doc-sub"><span>305 原文 / 305 译文</span><span>·</span><span>未审 0</span><span>·</span><span>保真 0 问题</span></div></div>
-          <div class="actions"><button class="btn">交稿检查</button><button class="btn primary">导出交付</button></div>
+          <div class="actions"><button class="btn" data-tip="数字 / 占位符 / 链接核对">交稿检查</button><button class="btn primary">导出交付</button></div>
         </div>
         <div class="progress">
           <div class="track"><i style="width:100%"></i></div>
           <div class="pct" style="color:#2c7a45">41 / 41 · 100%</div>
         </div>
         <div class="sheet">
-          <div class="sheet-head"><div class="segmented"><span class="pill" style="width:64px"></span><button class="active">对照</button><button>仅译文</button></div><div class="summary">41 / 41 · 100%</div></div>
+          <div class="sheet-head"><div class="segmented"><span class="pill" style="width:64px"></span><button class="active" data-tip="原文与译文并排">对照</button><button data-tip="只看译文">仅译文</button></div><div class="summary">41 / 41 · 100%</div></div>
           <div class="pages">
             <div class="page">
               <div class="page-label">原文</div>
@@ -938,13 +962,55 @@
   function initCollapse() {
     const win = $("work-window");
     if (!win) return;
-    $("collapse-btn")?.addEventListener("click", () => win.classList.add("collapsed"));
-    $("expand-btn")?.addEventListener("click", () => win.classList.remove("collapsed"));
+    const KEY = "aura.sidebarCollapsed";
+    let stored = false;
+    try { stored = localStorage.getItem(KEY) === "1"; } catch (error) { stored = false; }
+    if (stored) win.classList.add("collapsed");
+    const remember = () => {
+      try { localStorage.setItem(KEY, win.classList.contains("collapsed") ? "1" : "0"); } catch (error) {}
+      updateExportMode();
+    };
+    $("collapse-btn")?.addEventListener("click", () => { win.classList.add("collapsed"); remember(); });
+    $("expand-btn")?.addEventListener("click", () => { win.classList.remove("collapsed"); remember(); });
     document.addEventListener("keydown", (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
         event.preventDefault();
         win.classList.toggle("collapsed");
+        remember();
       }
+    });
+  }
+
+  function initExportMenu() {
+    const split = document.querySelector(".export-split");
+    const menu = $("export-menu");
+    if (!split || !menu) return;
+    $("export-toggle")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      menu.hidden = !menu.hidden;
+    });
+    menu.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-export-mode]");
+      if (!option) return;
+      try { localStorage.setItem("aura.exportMode", option.dataset.exportMode); } catch (error) {}
+      menu.hidden = true;
+      updateExportMode();
+      toast(option.dataset.exportMode === "bilingual" ? "将导出：原文 + 译文对照" : "将导出：仅译文");
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".export-split")) menu.hidden = true;
+    });
+    updateExportMode();
+  }
+
+  function updateExportMode() {
+    const button = $("export-btn");
+    if (!button) return;
+    let mode = "translation";
+    try { mode = localStorage.getItem("aura.exportMode") === "bilingual" ? "bilingual" : "translation"; } catch (error) {}
+    button.textContent = mode === "bilingual" ? "导出 · 对照" : "导出";
+    document.querySelectorAll("#export-menu [data-export-mode]").forEach((option) => {
+      option.classList.toggle("active", option.dataset.exportMode === mode);
     });
   }
 
@@ -984,6 +1050,7 @@
   animateProgress();
   document.querySelectorAll(".segmented").forEach(initSegmented);
   initCollapse();
+  initExportMenu();
   initInlineTools();
   initTabs();
   initAI();

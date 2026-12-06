@@ -106,10 +106,42 @@ def _set_paragraph(paragraph, text: str, font: dict | None) -> bool:
     return had_link
 
 
-def apply(source: Path, destination: Path, texts: dict[str, str], *, font: dict | None = None) -> ExportReport:
+def apply(
+    source: Path,
+    destination: Path,
+    texts: dict[str, str],
+    *,
+    font: dict | None = None,
+    mode: str = "translation",
+) -> ExportReport:
+    if mode not in ("translation", "bilingual"):
+        raise ValueError("导出模式只能是 translation 或 bilingual")
     presentation = Presentation(str(source))
     report = ExportReport()
     seen: set[str] = set()
+
+    if mode == "bilingual":
+        from pptx.text.text import _Paragraph
+
+        for anchor, paragraph in _iter_paragraphs(presentation):
+            text = texts.get(anchor)
+            if text is None:
+                report.untouched += 1
+                continue
+            seen.add(anchor)
+            duplicate = deepcopy(paragraph._p)
+            paragraph._p.addnext(duplicate)
+            clone = _Paragraph(duplicate, paragraph._parent)
+            if _set_paragraph(clone, text, font):
+                report.links_removed += 1
+            report.rewritten += 1
+        report.unknown_anchors = sorted(set(texts) - seen)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temp = destination.with_name(destination.name + ".tmp")
+        presentation.save(str(temp))
+        temp.replace(destination)
+        return report
+
     for anchor, paragraph in _iter_paragraphs(presentation):
         text = texts.get(anchor)
         if text is None:

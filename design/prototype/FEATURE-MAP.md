@@ -16,7 +16,8 @@
 | --- | --- | --- | --- | --- |
 | 左侧任务卡 | 点选任务 | `GET /jobs`、`GET /jobs/{id}` | `loadJobs()` | 已通 |
 | 新建任务 | 建空任务 | `POST /jobs` | `createJob()` | 已通 |
-| 收起侧栏 `⟨` / `⟩` | 268px ↔ 64px | 无 | 无 | 纯前端（建议 localStorage 记状态） |
+| 收起侧栏 `⟨` / `⟩` | 268px ↔ 64px，状态记住 | 无 | 无 | 纯前端（`localStorage: aura.sidebarCollapsed`） |
+| 悬浮提示 | 任务名/动作说明 | 无 | 无 | 纯前端（`data-tip`，17 处） |
 | 搜索框 | 过滤任务/段落 | 无全局搜索 | 仅任务列表本地过滤 | 缺口（或先做前端本地过滤） |
 | 已保存 | 状态提示 | `PATCH /segments/{id}` | `saveSegment()` 自动保存 | 已通 |
 | 导入 | 选文件上传 | `POST /jobs/{job_id}/documents`（multipart `file`） | 现有导入按钮 | 已通 |
@@ -24,9 +25,11 @@
 | AI 翻译（当前段） | 行内 `✦ AI 译` | `POST /segments/{id}/translate` | `translateSegment()` | 已通 |
 | 译文直接编辑 | 点击即改 | `PATCH /segments/{id}` | `saveSegment()` | 已通 |
 | 行内「审」 | 标记审校 | `POST /documents/{id}/review`（全部）/ `PATCH /segments/{id}` | `toggleReview()` | 已通 |
+| 导出方式记忆 | 下次沿用 | 无 | 无 | 纯前端（`localStorage: aura.exportMode`） |
 | 对照 / 仅译文 | 切视图 | 无 | 旧版预览已移除 | 纯前端 |
 | 交稿检查 | 检查问题 | `GET /documents/{id}/check` | 现有检查按钮 | 已通 |
-| 导出 | 导出交付 | `POST /documents/{id}/export` | `exportDocument()` | 已通 |
+| 导出（仅译文） | 导出只有译文的文件 | `POST /documents/{id}/export?mode=translation` | 现有导出按钮 | 已通 |
+| 导出（原文 + 译文对照） | 导出双语文件 | `POST /documents/{id}/export?mode=bilingual` | 新增导出菜单 | 已通 |
 | 进度 68% | 段数/字数 | `GET /documents/{id}/count` + 段列表 | 前端计算 | 已通 |
 | 术语命中 / LOCKED | 显示锁定词 | `GET /glossary` + 翻译时后端 term lock | 现有术语面板 | 已通 |
 | 一致性提示 | 统计出现次数 | 无 | 无 | 缺口（可前端按 glossary 统计） |
@@ -79,6 +82,13 @@
 3. **交付包**：前端顺序调用导出 + 报价 PDF + 回信，不新增后端接口也能完成。
 4. **一致性提示**：前端按 `GET /glossary` 与段文本统计即可，不必后端。
 5. **用量统计**：后端目前没记 token/成本；要显示真实数字需加调用日志，否则先隐藏。
+
+## 导出两种模式的行为
+
+- `translation`（默认）：原行为，未译段落留空，文件名 `_译文-时间戳`。
+- `bilingual`：docx 在原文段后插入一段译文；xlsx 同一单元格写入「原文\\n译文」并开自动换行；pptx 在原段后复制一段译文。未译段落保留原文，文件名 `_对照-时间戳`。
+- 两种模式都经过同一套保真检查；对照模式不再因“有未译段落”拦截，但会把未译数写进导出报告。
+- 前端在「导出」旁的下拉里选择，选择结果写入 `localStorage`，下次沿用。
 
 ## 落地建议
 

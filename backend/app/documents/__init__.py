@@ -58,14 +58,15 @@ def export_document(
     texts: dict[str, str],
     *,
     font: dict | None = None,
+    mode: str = "translation",
 ) -> ExportReport:
     suffix = source.suffix.lower()
     if suffix == ".docx":
-        return docx_io.apply(source, destination, texts, font=font)
+        return docx_io.apply(source, destination, texts, font=font, mode=mode)
     if suffix == ".xlsx":
-        return xlsx_io.apply(source, destination, texts, font=font)
+        return xlsx_io.apply(source, destination, texts, font=font, mode=mode)
     if suffix == ".pptx":
-        return pptx_io.apply(source, destination, texts, font=font)
+        return pptx_io.apply(source, destination, texts, font=font, mode=mode)
     if suffix == ".pdf":
         raise ValueError("PDF 只能提取文字与计字数，不能保留排版导出；请导出为 docx")
     raise ValueError("这种格式暂不支持导出")

@@ -231,8 +231,14 @@ def review_segments(document_id: str, payload: ReviewRequest, request: Request) 
 
 @router.post("/documents/{document_id}/export")
 def export_document(
-    document_id: str, request: Request, force: bool = False, reviewed_only: bool = False
+    document_id: str,
+    request: Request,
+    force: bool = False,
+    reviewed_only: bool = False,
+    mode: str = "translation",
 ) -> dict:
+    if mode not in ("translation", "bilingual"):
+        raise HTTPException(status_code=400, detail="导出模式只能是 translation 或 bilingual")
     settings = request.app.state.settings
     db: Database = request.app.state.db
     document = document_row(db, document_id)
@@ -278,7 +284,7 @@ def export_document(
                 **facts,
             },
         )
-    if facts["untranslated"] and not force and not reviewed_only:
+    if facts["untranslated"] and not force and not reviewed_only and mode == "translation":
         raise HTTPException(status_code=409, detail=facts)
 
     texts = {row["anchor"]: row["target_text"] for row in rows}
@@ -290,14 +296,17 @@ def export_document(
     output_dir = source_path.parent.parent / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    base = f"{source_path.stem}_译文-{stamp}"
+    label = "对照" if mode == "bilingual" else "译文"
+    base = f"{source_path.stem}_{label}-{stamp}"
     destination = output_dir / f"{base}{source_path.suffix}"
     index = 2
     while destination.exists():
         destination = output_dir / f"{base}-{index}{source_path.suffix}"
         index += 1
     try:
-        report = render_document(source_path, destination, texts, font=read_export_font(db))
+        report = render_document(
+            source_path, destination, texts, font=read_export_font(db), mode=mode
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -307,6 +316,7 @@ def export_document(
         "path": str(destination),
         "rel_path": relative_to_root(settings, destination),
         "report": report.to_dict(),
+        "mode": mode,
     }
 
 

@@ -309,16 +309,40 @@ def apply(
     *,
     font: dict | None = None,
     clear_untranslated: bool = True,
+    mode: str = "translation",
 ) -> ExportReport:
-    """只输出译文。
+    """回写译文。
 
-    有译文的段落整段替换为译文；没有译文的正文与表格段落清空，不留原文；
+    mode="translation"：只输出译文，没有译文的正文段落清空。
+    mode="bilingual"：原文段落保留，紧跟一段译文；未译段落保持原样。
+
     页眉页脚通常不翻译，保留原样。段落样式、编号、表格结构都不动。
     """
+    if mode not in ("translation", "bilingual"):
+        raise ValueError("导出模式只能是 translation 或 bilingual")
     document = Document(str(source))
     accept_revisions(document)
     report = ExportReport()
     seen: set[str] = set()
+
+    if mode == "bilingual":
+        for anchor, kind, element in _walk_blocks(document):
+            text = texts.get(anchor)
+            if text is None:
+                report.untouched += 1
+                continue
+            seen.add(anchor)
+            duplicate = deepcopy(element)
+            element.addnext(duplicate)
+            if _replace_paragraph(duplicate, text, font):
+                report.links_removed += 1
+            report.rewritten += 1
+        report.unknown_anchors = sorted(set(texts) - seen)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temp = destination.with_name(destination.name + ".tmp")
+        document.save(str(temp))
+        temp.replace(destination)
+        return report
 
     for anchor, kind, element in _walk_blocks(document):
         text = texts.get(anchor)
