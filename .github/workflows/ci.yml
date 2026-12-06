@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -67,10 +70,14 @@ jobs:
       - name: Build packages
         shell: pwsh
         run: ./tools/build_release.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aura-margin-release
-          path: |
-            dist/*.zip
-            dist/*.sha256
-          if-no-files-found: error
+      - name: Publish release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v0.3.0"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
+          }
+          gh release upload $tag dist/*.zip dist/*.sha256 --clobber
