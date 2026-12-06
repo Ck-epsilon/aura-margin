@@ -92,7 +92,7 @@ def test_access_token_refreshes_when_expired(client: TestClient, monkeypatch) ->
 def test_api_oauth_flow(client: TestClient, monkeypatch) -> None:
     client.put(
         "/api/mail/account",
-        json={"email": "me@outlook.com", "imap_host": "outlook.office365.com", "smtp_host": "smtp-mail.outlook.com"},
+        json={"email": "me@outlook.com", "imap_host": "outlook.office365.com", "smtp_host": "smtp-mail.outlook.com", "keywords": "翻译"},
     )
 
     import app.api.mail as mail_api

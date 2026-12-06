@@ -103,10 +103,10 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
         for item in payload.allow_senders.split(",")
         if item.strip() and "@" not in item
     ]
-    if not payload.allow_senders.strip():
+    if not payload.allow_senders.strip() and not payload.keywords.strip():
         raise HTTPException(
             status_code=400,
-            detail="至少填一个发件邮箱地址：只对这些地址发来的、带附件的邮件建单",
+            detail="发件邮箱白名单与关键词至少配一个：命中任一、且带附件的邮件才建单",
         )
     if bad_senders:
         raise HTTPException(

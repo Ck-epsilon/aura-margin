@@ -13,26 +13,33 @@ from app.store.db import Database
 
 
 def passes_filter(account: dict, parsed: ParsedMessage) -> tuple[bool, str]:
+    """白名单与关键词是「或」关系：命中任一即可；两者都没配则不建单。"""
     allow = [
         item.strip().lower()
         for item in (account.get("allow_senders") or "").split(",")
         if item.strip()
     ]
-    if not allow:
-        return False, "没配置发件邮箱白名单"
-    if parsed.sender_email not in allow:
-        return False, "发件人不在白名单"
-
     keywords = [
         item.strip().lower()
         for item in (account.get("keywords") or "").split(",")
         if item.strip()
     ]
+    if not allow and not keywords:
+        return False, "没配置白名单或关键词"
+
+    sender_hit = bool(allow) and parsed.sender_email in allow
+    keyword_hit = False
     if keywords:
         haystack = f"{parsed.subject}\n{parsed.body}".lower()
-        if not any(keyword in haystack for keyword in keywords):
-            return False, "没命中关键词"
-    return True, ""
+        keyword_hit = any(keyword in haystack for keyword in keywords)
+
+    if sender_hit or keyword_hit:
+        return True, ""
+    if allow and keywords:
+        return False, "发件人不在白名单，也没命中关键词"
+    if allow:
+        return False, "发件人不在白名单"
+    return False, "没命中关键词"
 
 
 def has_supported_attachment(parsed: ParsedMessage) -> bool:

@@ -72,13 +72,13 @@ def configure_account(
     assert response.status_code == 200, response.text
 
 
-def test_whitelist_is_required_and_must_be_emails(client: TestClient) -> None:
+def test_match_rules_need_whitelist_or_keywords(client: TestClient) -> None:
     empty = client.put(
         "/api/mail/account",
-        json={"email": "me@example.com", "imap_host": "imap.example.com", "allow_senders": ""},
+        json={"email": "me@example.com", "imap_host": "imap.example.com"},
     )
     assert empty.status_code == 400
-    assert "至少填一个" in empty.json()["detail"]
+    assert "至少配一个" in empty.json()["detail"]
 
     bad = client.put(
         "/api/mail/account",
@@ -90,6 +90,34 @@ def test_whitelist_is_required_and_must_be_emails(client: TestClient) -> None:
     )
     assert bad.status_code == 400
     assert "邮箱地址" in bad.json()["detail"]
+
+
+def test_keyword_alone_can_create_job(client: TestClient) -> None:
+    configure_account(client, allow="", keywords="翻译")
+    transport = UnseenTransport(
+        [("11", raw_mail("Inquiry", "stranger@example.com", "请翻译附件"))]
+    )
+    client.app.state.mail_transport_factory = lambda account: transport
+
+    result = client.post("/api/mail/sync").json()
+    assert result["created"] == 1
+
+
+def test_keyword_hit_without_attachment_is_ignored(client: TestClient) -> None:
+    configure_account(client, allow="", keywords="翻译")
+    transport = UnseenTransport(
+        [
+            (
+                "12",
+                raw_mail("Inquiry", "stranger@example.com", "请翻译附件", with_attachment=False),
+            )
+        ]
+    )
+    client.app.state.mail_transport_factory = lambda account: transport
+
+    result = client.post("/api/mail/sync").json()
+    assert result["created"] == 0
+    assert client.get("/api/mail/messages").json()[0]["reason"] == "没有可读取的附件"
 
 
 def test_sync_uses_unseen_and_marks_seen(client: TestClient) -> None:
