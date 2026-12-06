@@ -1,4 +1,4 @@
-# Aura Margin 0.2.1 · Windows 发布包
+# Aura Margin 0.3.0 · Windows 发布包
 
 本地优先的翻译工作台。双击 `start.cmd` 启动，浏览器会打开 `http://127.0.0.1:17860`。
 

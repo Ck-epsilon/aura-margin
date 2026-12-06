@@ -1,6 +1,6 @@
 # 构建发布包（Windows + macOS）
 $ErrorActionPreference = "Stop"
-$version = "0.2.1"
+$version = "0.3.0"
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null

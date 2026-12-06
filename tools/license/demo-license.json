@@ -2,10 +2,10 @@
   "payload": {
     "v": 1,
     "kid": "aura-2026-01",
-    "license_id": "lic_20261206114533",
+    "license_id": "demo-2026-12",
     "plan": "yearly",
-    "issued_at": "2026-12-06T11:45:33.630493+00:00",
-    "expires_at": "2027-01-05T11:45:33.630493+00:00",
+    "issued_at": "2026-12-06T11:54:34.532814+00:00",
+    "expires_at": "2027-01-05T11:54:34.532814+00:00",
     "perpetual": false,
     "seats": 1,
     "machine": "",
@@ -14,5 +14,5 @@
     ],
     "customer": "Release Demo"
   },
-  "signature": "35e4fb7c53041bce06db82766659afc20aa5a9281e2ddd77abc75c04ef521f0be7d0ecaa8cada766d65dd1512bbf514bd758eb3454985f5c16d2e27972a38404"
+  "signature": "b261444810451bbc5567fbe80df580e63bb64e6450927b943415f45586c05eb368f92f2bdbfcb30c5514a811de84ea9f5104e934e7e49b4e4a965727fc928a05"
 }

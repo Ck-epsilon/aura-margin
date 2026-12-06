@@ -84,6 +84,11 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
     output_dir.mkdir(parents=True, exist_ok=True)
     name = f"交付包_{job_id}_{stamp}.zip"
     zip_path = output_dir / name
+    index = 2
+    while zip_path.exists():
+        name = f"交付包_{job_id}_{stamp}-{index}.zip"
+        zip_path = output_dir / name
+        index += 1
 
     with tempfile.TemporaryDirectory() as workdir:
         work = Path(workdir)
