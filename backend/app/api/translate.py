@@ -27,13 +27,16 @@ def _prompt_system(
     job_text: str,
     source_lang: str,
     target_lang: str,
+    custom_allowed: bool,
 ) -> str:
-    """任务级覆盖优先；没覆盖就用全局设置。"""
+    """任务级覆盖优先；没覆盖就用全局设置。Standard 版没有自定义。"""
     config = read_prompt_config(db)
     if job_preset:
         preset, custom = normalize_preset(job_preset), job_text or ""
     else:
         preset, custom = config["preset"], config["custom"]
+    if not custom_allowed:
+        custom = ""
     return compose(
         source=LANGUAGE_NAMES.get(source_lang, source_lang),
         target=LANGUAGE_NAMES.get(target_lang, target_lang),
@@ -124,6 +127,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
                 job_text=row["prompt_text"] or "",
                 source_lang=row["source_lang"],
                 target_lang=row["target_lang"],
+                custom_allowed=request.app.state.settings.edition == "pro",
             ),
         )
     except LlmError as exc:
@@ -194,6 +198,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
         job_text=document["prompt_text"] or "",
         source_lang=document["source_lang"],
         target_lang=document["target_lang"],
+        custom_allowed=request.app.state.settings.edition == "pro",
     )
     for row, before, after in pending:
         try:

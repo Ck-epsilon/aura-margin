@@ -229,6 +229,19 @@
   .preview-src { font-size: 13px; color: var(--muted); white-space: pre-wrap; }
   .preview-tgt { font-size: 14px; margin-top: 4px; white-space: pre-wrap; }
   .preview-tgt.empty { color: var(--muted); font-style: italic; }
+  .edition-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    font-style: normal;
+    font-size: 11px;
+    letter-spacing: .02em;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+    vertical-align: 2px;
+  }
+  .edition-badge.pro { border-color: var(--accent); color: var(--accent); }
 
   .job {
     display: block;
@@ -519,7 +532,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">Aura Margin<span>精翻工作台</span></div>
+    <div class="brand">Aura Margin<span>精翻工作台</span><em class="edition-badge" id="edition-badge" hidden></em></div>
     <div class="spacer"></div>
     <button type="button" id="assets-btn">老底</button>
     <button type="button" id="glossary-btn">术语</button>
@@ -663,7 +676,10 @@
           <span>补充要求（可留空）</span>
           <textarea id="prompt-custom" rows="4" maxlength="2000" placeholder="例如：称呼统一用「您」；公司名保留英文不译"></textarea>
         </label>
-        <div class="row"><button type="button" id="prompt-save">保存提示词</button></div>
+        <div class="row">
+          <button type="button" id="prompt-save">保存提示词</button>
+          <button type="button" id="prompt-ai" hidden>AI 优化草稿</button>
+        </div>
         <p class="muted small" style="margin:8px 0 0">只译原文、数字不得改写、占位符保留这些硬规则不可关闭。</p>
       </section>
 
@@ -926,6 +942,10 @@
           <button type="button" id="term-import-btn">导入 CSV / XLSX</button>
           <input type="file" id="term-import-file" accept=".csv,.xlsx" hidden />
         </div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="term-ai" hidden>AI 抽取候选术语</button>
+        </div>
+        <div id="term-ai-results"></div>
         <p class="muted small" style="margin:8px 0 0">
           导入后，翻译时程序会自动匹配原文里的术语并强制按词表译；这是规则匹配，不是让模型自己判断。
         </p>
@@ -935,6 +955,19 @@
           <button type="button" class="primary" id="term-save">保存</button>
         </div>
         <div id="term-list" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="match-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>AI 老底匹配</strong>
+        <button type="button" class="ghost" id="match-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" id="match-source" style="margin:0 0 10px"></p>
+        <div id="match-list"></div>
       </div>
     </div>
   </div>
@@ -1036,7 +1069,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit" };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1163,6 +1196,22 @@
       );
       $("prompt-preset").value = (data.prompt && data.prompt.preset) || "general";
       $("prompt-custom").value = (data.prompt && data.prompt.custom) || "";
+      state.edition = data.edition || { name: "standard", label: "Standard", capabilities: {} };
+      const caps = state.edition.capabilities || {};
+      const badge = $("edition-badge");
+      badge.hidden = false;
+      badge.textContent = state.edition.label || state.edition.name;
+      badge.classList.toggle("pro", state.edition.name === "pro");
+      badge.title =
+        state.edition.name === "pro"
+          ? "Pro：AI 术语抽取、AI 老底匹配、AI 提示词优化"
+          : "Standard：术语与老底用程序匹配；AI 识别需 Pro";
+      $("prompt-custom").disabled = !caps.custom_prompt;
+      $("prompt-custom").placeholder = caps.custom_prompt
+        ? "例如：称呼统一用「您」；公司名保留英文不译"
+        : "Standard 版只用内置预设；Pro 可自定义并由 AI 优化";
+      $("prompt-ai").hidden = !caps.ai_prompt;
+      $("term-ai").hidden = !caps.ai_terms;
       updatePromptDesc();
       $("translate-context").value = String((data.translate && data.translate.context) ?? 1);
       syncLlmProvider(false);
@@ -1430,6 +1479,140 @@
       }
     }
 
+    async function aiOptimizePrompt() {
+      const draft = $("prompt-custom").value.trim();
+      if (!draft) {
+        toast("先写一版草稿，再让 AI 优化", "warn");
+        return;
+      }
+      $("prompt-ai").disabled = true;
+      try {
+        const data = await api("/api/assist/prompt", {
+          method: "POST",
+          body: JSON.stringify({ preset: $("prompt-preset").value, custom: draft }),
+        });
+        $("prompt-custom").value = data.text;
+        toast("已生成优化稿，确认后点「保存提示词」", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        $("prompt-ai").disabled = false;
+      }
+    }
+
+    async function aiExtractTerms() {
+      if (!state.doc) {
+        toast("先打开一个文档，再抽取术语", "warn");
+        return;
+      }
+      const panel = $("term-ai-results");
+      panel.replaceChildren(el("p", { class: "muted small", text: "模型正在读原文…" }));
+      try {
+        const data = await api("/api/assist/terms", {
+          method: "POST",
+          body: JSON.stringify({ document_id: state.doc.id, limit: 12 }),
+        });
+        if (!data.terms.length) {
+          panel.replaceChildren(el("p", { class: "muted small", text: "没有抽出需要统一的术语。" }));
+          return;
+        }
+        panel.replaceChildren(
+          ...data.terms.map((term) => {
+            const row = el("div", { class: "asset-row" },
+              el("div", {},
+                el("div", { text: `${term.source} → ${term.target}` }),
+                term.reason ? el("div", { class: "muted small", text: term.reason }) : null
+              ),
+              el("button", {
+                type: "button",
+                class: "mini",
+                onclick: () => addSuggestedTerm(term, row),
+              }, "加入词表")
+            );
+            return row;
+          }),
+          el("p", { class: "muted small", text: `由 ${data.model} 建议，逐条确认后才进词表。` })
+        );
+      } catch (error) {
+        panel.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function addSuggestedTerm(term, row) {
+      try {
+        await api("/api/glossary", {
+          method: "PUT",
+          body: JSON.stringify({
+            source_term: term.source,
+            target_term: term.target,
+            note: term.reason || "",
+          }),
+        });
+        row.remove();
+        toast("已加入词表", "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function aiMatchSegment(segment) {
+      $("match-sheet").hidden = false;
+      $("match-source").textContent = segment.source_text.slice(0, 200);
+      $("match-list").replaceChildren(el("p", { class: "muted small", text: "模型正在挑参考译法…" }));
+      try {
+        const data = await api("/api/assist/match", {
+          method: "POST",
+          body: JSON.stringify({ segment_id: segment.id, limit: 5 }),
+        });
+        if (!data.matches.length) {
+          $("match-list").replaceChildren(
+            el("p", { class: "muted small", text: data.message || "没有足够相近的参考。" })
+          );
+          return;
+        }
+        $("match-list").replaceChildren(
+          ...data.matches.map((match) =>
+            el("div", { class: "asset-row" },
+              el("div", {},
+                el("div", { class: "src", text: match.source_text.slice(0, 180) }),
+                el("div", { class: "tgt", text: match.target_text.slice(0, 180) }),
+                match.reason ? el("div", { class: "muted small", text: match.reason }) : null
+              ),
+              el("button", {
+                type: "button",
+                class: "mini",
+                onclick: () => adoptMatch(segment, match),
+              }, "填入译文")
+            )
+          )
+        );
+      } catch (error) {
+        $("match-list").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function adoptMatch(segment, match) {
+      if (!state.doc) return;
+      try {
+        const updated = await api(`/api/segments/${segment.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            target_text: match.target_text,
+            expected_updated_at: segment.updated_at,
+          }),
+        });
+        segment.target_text = updated.target_text;
+        segment.updated_at = updated.updated_at;
+        $("match-sheet").hidden = true;
+        renderSegments();
+        scheduleCount();
+        toast("已填入参考译文，记得按实际条款改", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function renameJob(job) {
       const title = window.prompt("新的任务名", job.title);
       if (title === null) return;
@@ -1551,6 +1734,7 @@
         renderPreview();
         return;
       }
+      const caps = (state.edition && state.edition.capabilities) || {};
       const container = $("segment-list");
       const limit = 800;
       const visible = state.segments.slice(0, limit);
@@ -1583,7 +1767,15 @@
                 type: "button",
                 title: "用模型译这一段，结果会直接写进译文框",
                 onclick: () => translateSegment(segment, textarea),
-              }, "AI 译")
+              }, "AI 译"),
+              caps.ai_assets
+                ? el("button", {
+                    class: "mini",
+                    type: "button",
+                    title: "让模型从老底里挑参考译法",
+                    onclick: () => aiMatchSegment(segment),
+                  }, "老底")
+                : null
             ),
             textarea,
             segment.note ? el("div", { class: "note", text: segment.note }) : null
@@ -3112,6 +3304,11 @@
       $("job-status-filter").addEventListener("change", () => loadJobs());
       $("prompt-preset").addEventListener("change", () => updatePromptDesc());
       $("prompt-save").addEventListener("click", () => savePrompt());
+      $("prompt-ai").addEventListener("click", () => aiOptimizePrompt());
+      $("term-ai").addEventListener("click", () => aiExtractTerms());
+      $("match-close").addEventListener("click", () => {
+        $("match-sheet").hidden = true;
+      });
       $("job-prompt").addEventListener("change", () => setJobPrompt());
       document.addEventListener("click", (event) => {
         for (const menu of document.querySelectorAll("details.menu[open]")) {

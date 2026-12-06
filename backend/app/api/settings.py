@@ -5,6 +5,7 @@ from app.core.util import now_iso
 from app.documents import counting
 from app.llm.gateway import LlmError
 from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
+from app.core.edition import LABELS, capabilities
 from app.llm.providers import all_providers, provider_for_base_url
 from app.llm.prompts import PRESETS as PROMPT_PRESETS
 from app.llm.thinking import clamp
@@ -87,6 +88,11 @@ def get_settings(request: Request) -> dict:
         "translate": read_translate_prefs(db),
         "prompt": read_prompt_config(db),
         "prompt_presets": PROMPT_PRESETS,
+        "edition": {
+            "name": request.app.state.settings.edition,
+            "label": LABELS.get(request.app.state.settings.edition, ""),
+            "capabilities": capabilities(request.app.state.settings.edition),
+        },
     }
 
 
@@ -97,7 +103,14 @@ def get_prompt(request: Request) -> dict:
 
 @router.put("/settings/prompt")
 def update_prompt(payload: PromptUpdate, request: Request) -> dict:
-    return write_prompt_config(request.app.state.db, payload.preset, payload.custom)
+    caps = capabilities(request.app.state.settings.edition)
+    if payload.custom.strip() and not caps["custom_prompt"]:
+        raise HTTPException(
+            status_code=403,
+            detail="自定义提示词是 Pro 功能：Standard 版可直接用内置的七套预设",
+        )
+    custom = payload.custom if caps["custom_prompt"] else ""
+    return write_prompt_config(request.app.state.db, payload.preset, custom)
 
 
 @router.get("/settings/translate")

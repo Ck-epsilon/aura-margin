@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
 from app.api import assets as assets_api
+from app.api import assist as assist_api
 from app.api import clients as clients_api
 from app.api import documents as documents_api
 from app.api import glossary as glossary_api
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         glossary_api,
         system_api,
         templates_api,
+        assist_api,
     ):
         app.include_router(module.router, prefix="/api")
 

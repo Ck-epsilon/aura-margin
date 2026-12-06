@@ -34,13 +34,19 @@ def test_prompt_settings_roundtrip(client: TestClient) -> None:
 
     saved = client.put(
         "/api/settings/prompt",
-        json={"preset": "marketing", "custom": "品牌名保留英文。"},
+        json={"preset": "marketing", "custom": ""},
     ).json()
-    assert saved == {"preset": "marketing", "custom": "品牌名保留英文。"}
+    assert saved == {"preset": "marketing", "custom": ""}
 
     current = client.get("/api/settings").json()["prompt"]
     assert current["preset"] == "marketing"
-    assert current["custom"] == "品牌名保留英文。"
+    assert current["custom"] == ""
+
+    # Standard 版不接受自定义提示词：这是 Pro 能力
+    blocked = client.put(
+        "/api/settings/prompt", json={"preset": "marketing", "custom": "品牌名保留英文。"}
+    )
+    assert blocked.status_code == 403
 
     normalized = client.put(
         "/api/settings/prompt", json={"preset": "not-a-preset", "custom": ""}
