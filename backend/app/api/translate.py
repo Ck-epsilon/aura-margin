@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core.terms import contains_term
 from app.core.util import now_iso
 from app.llm.gateway import LlmError
 from app.llm.service import translate_text
@@ -18,14 +19,15 @@ class BatchRequest(BaseModel):
 
 
 def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
-    lower = source_text.lower()
     with db.session() as conn:
         rows = conn.execute("SELECT source_term, target_term FROM glossary").fetchall()
-    return [
+    terms = [
         (row["source_term"], row["target_term"])
         for row in rows
-        if row["source_term"].strip().lower() in lower
+        if contains_term(source_text, row["source_term"])
     ]
+    terms.sort(key=lambda pair: len(pair[0]), reverse=True)
+    return terms
 
 
 def _context(conn, document_id: str, seq_index: int) -> tuple[str, str]:

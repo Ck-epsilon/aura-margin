@@ -33,8 +33,8 @@ def _resolve(payload: PathRequest) -> Path:
 @router.post("/assets/scan")
 def scan_folder(payload: PathRequest, request: Request) -> dict:
     root = _resolve(payload)
-    files = importer.scan_folder(root)
-    assets, stats = importer.build_assets(files)
+    files, truncated_files = importer.scan_folder(root)
+    assets, stats = importer.build_assets(files, truncated_files=truncated_files)
     samples = [
         {
             "tier": asset.tier,
@@ -51,10 +51,10 @@ def scan_folder(payload: PathRequest, request: Request) -> dict:
 def import_folder(payload: PathRequest, request: Request) -> dict:
     db: Database = request.app.state.db
     root = _resolve(payload)
-    files = importer.scan_folder(root)
+    files, truncated_files = importer.scan_folder(root)
     if not files:
         raise HTTPException(status_code=400, detail="这个文件夹里没有能识别的文件（docx/csv/xlsx/tmx/txt/md）")
-    assets, stats = importer.build_assets(files)
+    assets, stats = importer.build_assets(files, truncated_files=truncated_files)
     if not assets:
         raise HTTPException(status_code=400, detail="扫到了文件，但没组出句对或样本")
 

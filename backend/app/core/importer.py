@@ -68,12 +68,12 @@ def _read_text_file(path: Path) -> str:
 def _xlsx_rows(path: Path) -> list[list[str]]:
     workbook = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
-        sheet = workbook.worksheets[0]
         rows: list[list[str]] = []
-        for values in sheet.iter_rows(values_only=True):
-            rows.append(["" if value is None else str(value).strip() for value in values])
-            if len(rows) >= 2000:
-                break
+        for sheet in workbook.worksheets:
+            for values in sheet.iter_rows(values_only=True):
+                rows.append(["" if value is None else str(value).strip() for value in values])
+                if len(rows) >= 2000:
+                    return rows
         return rows
     finally:
         workbook.close()
@@ -120,7 +120,8 @@ def _tmx_segments(path: Path) -> list[list[tuple[str, str]]]:
     return units
 
 
-def read_full(path: Path, limit: int = MAX_TEXT) -> str:
+def read_full_ex(path: Path, limit: int = MAX_TEXT) -> tuple[str, bool]:
+    """返回（截断后的文本，是否被截断）。"""
     kind = kind_of(path)
     try:
         if kind == "table":
@@ -135,14 +136,22 @@ def read_full(path: Path, limit: int = MAX_TEXT) -> str:
         else:
             text = _read_text_file(path)
     except Exception:
-        return ""
-    return text.strip()[:limit]
+        return "", False
+    full = text.strip()
+    return full[:limit], len(full) > limit
 
 
-def scan_folder(root: Path) -> list[ScannedFile]:
+def read_full(path: Path, limit: int = MAX_TEXT) -> str:
+    return read_full_ex(path, limit)[0]
+
+
+def scan_folder(root: Path) -> tuple[list[ScannedFile], bool]:
+    """扫描目录，返回（文件列表，是否因为文件数上限提前停下）。"""
     files: list[ScannedFile] = []
+    truncated = False
     for path in sorted(root.rglob("*")):
         if len(files) >= MAX_FILES:
+            truncated = True
             break
         if not path.is_file():
             continue
@@ -156,7 +165,7 @@ def scan_folder(root: Path) -> list[ScannedFile]:
         if len(sample.strip()) < 8:
             continue
         files.append(ScannedFile(path=path, kind=kind_of(path), sample=sample, cjk=cjk_ratio(sample)))
-    return files
+    return files, truncated
 
 
 def _looks_like_header(first: str, second: str) -> bool:
@@ -230,10 +239,12 @@ def extract_pairs(scanned: ScannedFile) -> list[tuple[str, str]]:
     return []
 
 
-def build_assets(files: list[ScannedFile]) -> tuple[list[Asset], dict]:
+def build_assets(files: list[ScannedFile], truncated_files: bool = False) -> tuple[list[Asset], dict]:
     used: set[Path] = set()
     assets: list[Asset] = []
     seen: set[str] = set()
+    pairs_capped = 0
+    text_capped = 0
 
     def add(asset: Asset) -> None:
         key = content_hash(asset.source_text, asset.target_text)
@@ -248,6 +259,8 @@ def build_assets(files: list[ScannedFile]) -> tuple[list[Asset], dict]:
         pairs = extract_pairs(scanned)
         if not pairs:
             continue
+        if len(pairs) >= MAX_PAIRS_PER_FILE:
+            pairs_capped += 1
         used.add(scanned.path)
         for source, target in pairs:
             add(Asset("TIER1", source, target, str(scanned.path), 1.0))
@@ -275,8 +288,10 @@ def build_assets(files: list[ScannedFile]) -> tuple[list[Asset], dict]:
         if best is None or best[0] < 0.5:
             continue
         score, latin, cjk = best
-        source_text = read_full(latin.path)
-        target_text = read_full(cjk.path)
+        source_text, source_cut = read_full_ex(latin.path)
+        target_text, target_cut = read_full_ex(cjk.path)
+        if source_cut or target_cut:
+            text_capped += 1
         if not source_text or not target_text:
             continue
         used.add(latin.path)
@@ -298,5 +313,10 @@ def build_assets(files: list[ScannedFile]) -> tuple[list[Asset], dict]:
         "tier3": sum(1 for asset in assets if asset.tier == "TIER3"),
         "assets": len(assets),
         "used_files": len(used),
+        "truncated": {
+            "files": bool(truncated_files),
+            "pairs": pairs_capped,
+            "text": text_capped,
+        },
     }
     return assets, stats
