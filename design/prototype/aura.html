@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Aura Margin · 原型</title>
+<style>
+  :root {
+    --bg: #04050a;
+    --panel: rgba(255, 255, 255, .035);
+    --panel-2: rgba(255, 255, 255, .055);
+    --line: rgba(255, 255, 255, .09);
+    --line-strong: rgba(255, 255, 255, .18);
+    --text: #f3f6ff;
+    --muted: #8b93a7;
+    --cyan: #5ee7ff;
+    --violet: #8b5cf6;
+    --mint: #3ddc97;
+    --amber: #ffc46b;
+    --rose: #ff7a8a;
+    --mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    --font: "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; }
+  body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
+
+  .screen {
+    width: 1440px; height: 900px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(94, 231, 255, .16), transparent 60%),
+      radial-gradient(700px 500px at 100% 0%, rgba(139, 92, 246, .18), transparent 55%),
+      radial-gradient(600px 400px at 60% 110%, rgba(61, 220, 151, .08), transparent 60%),
+      var(--bg);
+  }
+  .screen::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(900px 600px at 50% 20%, #000 40%, transparent 100%);
+  }
+  .screen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(1200px 700px at 50% 10%, transparent 55%, rgba(0, 0, 0, .55));
+  }
+  .layer { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; }
+
+  /* ---------------------------------------------------------------- topbar */
+  .topbar {
+    height: 64px; display: flex; align-items: center; gap: 18px; padding: 0 22px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .012));
+    backdrop-filter: blur(18px);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--cyan), var(--violet));
+    box-shadow: 0 0 22px rgba(94, 231, 255, .45), inset 0 0 12px rgba(255, 255, 255, .35);
+    display: grid; place-items: center; color: #04060c; font-weight: 800; font-size: 13px;
+  }
+  .brand b { font-size: 15px; letter-spacing: .01em; }
+  .brand span { font-size: 11px; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; margin-left: 2px; }
+
+  .doc-chip { display: flex; align-items: center; gap: 10px; margin-left: 12px; padding-left: 18px; border-left: 1px solid var(--line); }
+  .doc-chip .name { font-size: 14px; font-weight: 600; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04);
+    font-size: 11px; color: var(--muted); letter-spacing: .03em;
+  }
+  .pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.cyan { color: var(--cyan); border-color: rgba(94, 231, 255, .35); background: rgba(94, 231, 255, .08); }
+  .pill.mint { color: var(--mint); border-color: rgba(61, 220, 151, .35); background: rgba(61, 220, 151, .08); }
+  .pill.amber { color: var(--amber); border-color: rgba(255, 196, 107, .32); background: rgba(255, 196, 107, .08); }
+
+  .grow { flex: 1; }
+  .cmd {
+    display: flex; align-items: center; gap: 9px; height: 34px; width: 260px; padding: 0 12px;
+    border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+    color: var(--muted); font-size: 12px;
+  }
+  .cmd kbd {
+    margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; background: rgba(255, 255, 255, .04);
+  }
+  .icon-btn {
+    width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted);
+  }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: conic-gradient(from 140deg, var(--cyan), var(--violet), var(--cyan));
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .18), 0 0 18px rgba(139, 92, 246, .5);
+  }
+
+  /* ---------------------------------------------------------------- body */
+  .body { flex: 1; display: flex; min-height: 0; }
+
+  .rail {
+    width: 64px; border-right: 1px solid var(--line); display: flex; flex-direction: column;
+    align-items: center; gap: 6px; padding: 16px 0; background: rgba(255, 255, 255, .015);
+  }
+  .rail .dot {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    color: var(--muted); border: 1px solid transparent;
+  }
+  .rail .dot.active {
+    color: var(--cyan); border-color: rgba(94, 231, 255, .28);
+    background: rgba(94, 231, 255, .08); box-shadow: 0 0 22px rgba(94, 231, 255, .18);
+  }
+  .rail .dot svg { width: 18px; height: 18px; }
+
+  .jobs { width: 274px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .jobs-head { padding: 18px 16px 10px; display: flex; align-items: center; justify-content: space-between; }
+  .jobs-head b { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .jobs-head .count { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .new-job {
+    margin: 0 14px 12px; height: 38px; border-radius: 10px; border: 1px solid rgba(94, 231, 255, .35);
+    background: linear-gradient(90deg, rgba(94, 231, 255, .14), rgba(139, 92, 246, .14));
+    color: var(--text); font-size: 12.5px; display: flex; align-items: center; justify-content: center; gap: 7px;
+    box-shadow: 0 0 24px rgba(94, 231, 255, .1);
+  }
+  .job-scroll { overflow: hidden; padding: 0 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .job {
+    padding: 11px 12px; border-radius: 12px; border: 1px solid transparent;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .job .t { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .job .t i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .job .m { font-size: 11px; color: var(--muted); display: flex; gap: 8px; font-family: var(--mono); }
+  .job.active {
+    border-color: rgba(94, 231, 255, .3);
+    background: linear-gradient(135deg, rgba(94, 231, 255, .1), rgba(139, 92, 246, .07));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  .job.active .t i { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+
+  /* ---------------------------------------------------------------- editor */
+  .editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ed-head { padding: 20px 26px 12px; display: flex; align-items: flex-start; gap: 18px; }
+  .ed-title { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+  .ed-sub { margin-top: 5px; font-size: 12px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+  .ed-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .btn {
+    height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .03); color: var(--text); font-size: 12.5px;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn svg { width: 14px; height: 14px; }
+  .btn { white-space: nowrap; }
+  .ed-actions { flex: none; }
+  .ed-sub .pill, .doc-chip .pill { white-space: nowrap; }
+  .ed-head { align-items: center; }
+  .btn.primary {
+    border: 0; color: #04060c; font-weight: 700;
+    background: linear-gradient(135deg, var(--cyan), #9d7bff 70%);
+    box-shadow: 0 0 26px rgba(94, 231, 255, .35);
+  }
+
+  .progress { padding: 0 26px 14px; display: flex; align-items: center; gap: 14px; }
+  .bar { flex: 1; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+  .bar > i {
+    display: block; height: 100%; width: 68%;
+    background: linear-gradient(90deg, var(--cyan), var(--violet));
+    box-shadow: 0 0 14px rgba(94, 231, 255, .55);
+  }
+  .progress .num { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .doc {
+    flex: 1; overflow: hidden; padding: 6px 26px 20px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .seg {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.02fr); gap: 24px;
+    padding: 13px 12px; border-radius: 10px; position: relative;
+  }
+  .seg:hover { background: rgba(255, 255, 255, .025); }
+  .seg.active {
+    background: linear-gradient(90deg, rgba(94, 231, 255, .07), rgba(139, 92, 246, .04) 45%, transparent);
+  }
+  .seg.active::before {
+    content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px;
+    background: linear-gradient(var(--cyan), var(--violet)); box-shadow: 0 0 14px rgba(94, 231, 255, .6);
+  }
+  .seg .no { font-family: var(--mono); font-size: 10.5px; color: rgba(255, 255, 255, .28); padding-top: 3px; }
+  .seg .src { font-size: 13px; line-height: 1.75; color: #aab2c5; }
+  .seg .tgt { font-size: 13.5px; line-height: 1.8; }
+  .seg .tgt.empty { color: rgba(255, 255, 255, .22); font-style: italic; }
+  .seg .tools { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; opacity: 0; }
+  .seg:hover .tools { opacity: 1; }
+  .tool {
+    height: 22px; padding: 0 8px; border-radius: 6px; font-size: 10.5px;
+    border: 1px solid var(--line); color: var(--muted); background: rgba(0, 0, 0, .35);
+    display: inline-flex; align-items: center;
+  }
+  .tool.ok { color: var(--mint); border-color: rgba(61, 220, 151, .35); }
+  .inl {
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; margin: 0 2px;
+    border-radius: 5px; font-size: 11px; color: var(--cyan);
+    background: rgba(94, 231, 255, .1); border: 1px solid rgba(94, 231, 255, .25);
+  }
+
+  /* ---------------------------------------------------------------- inspector */
+  .inspector {
+    width: 318px; border-left: 1px solid var(--line); padding: 16px 14px;
+    display: flex; flex-direction: column; gap: 12px; background: rgba(255, 255, 255, .012);
+  }
+  .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+  .tab { flex: 1; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 11.5px; color: var(--muted); }
+  .tab.active { color: var(--text); background: rgba(255, 255, 255, .08); box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset; }
+  .card {
+    border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h4 { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .term { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .term .from { color: var(--muted); }
+  .term .arrow { color: var(--cyan); }
+  .term .to { font-weight: 600; }
+  .lock { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--mint); }
+  .match { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--muted); }
+  .match .row { display: flex; justify-content: space-between; }
+  .mini-bar { height: 3px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+  .mini-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+  .ai-text { font-size: 12.5px; line-height: 1.7; color: #c9d0e0; }
+  .ghost-btn {
+    height: 30px; border-radius: 8px; border: 1px solid var(--line); background: transparent;
+    color: var(--text); font-size: 11.5px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+
+  /* ---------------------------------------------------------------- status */
+  .status {
+    height: 34px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 18px;
+    padding: 0 18px; font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    background: rgba(255, 255, 255, .02);
+  }
+  .status .ok { color: var(--mint); display: inline-flex; align-items: center; gap: 6px; }
+  .status .ok i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+
+  /* ---------------------------------------------------------------- tasks screen */
+  .tasks-head { padding: 34px 40px 16px; display: flex; align-items: flex-end; gap: 16px; }
+  .tasks-head h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; font-weight: 680; }
+  .tasks-head p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+  .stats { margin-left: auto; display: flex; gap: 10px; }
+  .stat {
+    min-width: 118px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .stat b { display: block; font-family: var(--mono); font-size: 20px; letter-spacing: -.02em; }
+  .stat span { font-size: 10.5px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .grid { flex: 1; padding: 8px 40px 30px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(170px, 1fr); gap: 14px; }
+  .task {
+    border-radius: 16px; border: 1px solid var(--line); padding: 16px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .02));
+    display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden;
+  }
+  .task::after {
+    content: ""; position: absolute; width: 180px; height: 180px; right: -70px; top: -80px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(94, 231, 255, .18), transparent 70%);
+  }
+  .task .top { display: flex; align-items: flex-start; gap: 10px; }
+  .task .title { font-size: 14.5px; font-weight: 620; line-height: 1.45; }
+  .task .client { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  .task .meta { display: flex; gap: 8px; flex-wrap: wrap; }
+  .task .foot { display: flex; align-items: center; gap: 10px; margin-top: auto; }
+  .task .amount { font-family: var(--mono); font-size: 14px; }
+  .task .amount small { color: var(--muted); font-size: 10px; }
+  .ring { width: 46px; height: 46px; position: relative; flex: none; }
+  .ring::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(var(--cyan) var(--p, 60%), rgba(255, 255, 255, .08) 0);
+    -webkit-mask: radial-gradient(closest-side, transparent 70%, #000 71%);
+  }
+  .ring b {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-family: var(--mono); font-size: 10px; color: var(--text); font-weight: 500;
+  }
+
+  /* ---------------------------------------------------------------- settings modal */
+  .scrim { position: absolute; inset: 0; background: rgba(2, 3, 8, .62); backdrop-filter: blur(6px); z-index: 5; }
+  .modal {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 760px; height: 520px; border-radius: 20px; z-index: 6; display: flex; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .14);
+    background: linear-gradient(160deg, rgba(20, 24, 38, .92), rgba(8, 10, 18, .94));
+    box-shadow: 0 40px 120px rgba(0, 0, 0, .7), 0 0 0 1px rgba(94, 231, 255, .08), 0 0 80px rgba(94, 231, 255, .08);
+  }
+  .modal-nav { width: 190px; padding: 18px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+  .modal-nav b { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); padding: 0 10px 10px; }
+  .nav-item { height: 34px; border-radius: 9px; display: flex; align-items: center; gap: 9px; padding: 0 10px; font-size: 12.5px; color: var(--muted); }
+  .nav-item.active { color: var(--text); background: rgba(94, 231, 255, .09); box-shadow: inset 0 0 0 1px rgba(94, 231, 255, .18); }
+  .modal-main { flex: 1; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-head { display: flex; align-items: center; }
+  .modal-head h3 { margin: 0; font-size: 16px; }
+  .modal-head .close { margin-left: auto; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .input {
+    height: 36px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04);
+    display: flex; align-items: center; padding: 0 11px; font-size: 12.5px; color: var(--text);
+  }
+  .input.mono { font-family: var(--mono); font-size: 12px; color: #dfe5f4; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .model-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(94, 231, 255, .22); background: rgba(94, 231, 255, .06); }
+  .model-row .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .modal-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+
+  .badge {
+    position: fixed; right: 16px; bottom: 14px; z-index: 9; font-family: var(--mono);
+    font-size: 10px; color: rgba(255, 255, 255, .35); letter-spacing: .08em;
+  }
+  @keyframes breathe { 0%,100% { box-shadow: 0 0 18px rgba(94,231,255,.35), inset 0 0 12px rgba(255,255,255,.3); } 50% { box-shadow: 0 0 30px rgba(139,92,246,.55), inset 0 0 14px rgba(255,255,255,.45); } }
+  .mark { animation: breathe 5s ease-in-out infinite; }
+  @keyframes slide { from { background-position: 0 0; } to { background-position: 200% 0; } }
+  .bar > i { background-size: 200% 100%; animation: slide 6s linear infinite; }
+  .task-desc { font-size: 11.5px; color: var(--muted); line-height: 1.65; padding-top: 10px; border-top: 1px solid var(--line); }
+  .task-bar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .task-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+  .usage { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .usage .u { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+  .usage b { font-family: var(--mono); font-size: 15px; display: block; }
+  .usage span { font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<!-- ================================================================ 工作台 -->
+<div class="screen" id="screen-work">
+  <div class="layer">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><b>Aura Margin</b><span>Studio</span></div>
+      <div class="doc-chip">
+        <div>
+          <div class="name">供应商服务协议</div>
+          <div class="pill" style="margin-top:4px">英文 → 中文 · DOCX</div>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <div class="cmd">搜索任务、段落、术语 <kbd>⌘K</kbd></div>
+      <div class="icon-btn">◐</div>
+      <div class="avatar"></div>
+    </div>
+
+    <div class="body">
+      <div class="rail">
+        <div class="dot active">▤</div>
+        <div class="dot">◫</div>
+        <div class="dot">⌗</div>
+        <div class="dot">◎</div>
+        <div class="grow"></div>
+        <div class="dot">⚙</div>
+      </div>
+
+      <div class="jobs">
+        <div class="jobs-head"><b>任务</b><span class="count">04 / 12</span></div>
+        <div class="new-job">＋ 新建任务</div>
+        <div class="job-scroll">
+          <div class="job active">
+            <div class="t"><i></i>供应商服务协议</div>
+            <div class="m">张三 · 41 段 · 68%</div>
+          </div>
+          <div class="job">
+            <div class="t"><i></i>M1 报价验收</div>
+            <div class="m">内部 · 12 段 · 100%</div>
+          </div>
+          <div class="job">
+            <div class="t"><i></i>产品手册 2027</div>
+            <div class="m">李四 · 208 段 · 12%</div>
+          </div>
+          <div class="job">
+            <div class="t"><i></i>保密协议（英译中）</div>
+            <div class="m">王五 · 27 段 · 待报价</div>
+          </div>
+          <div class="job">
+            <div class="t"><i></i>年度财报摘要</div>
+            <div class="m">赵六 · 96 段 · 待收款</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="editor">
+        <div class="ed-head">
+          <div>
+            <div class="ed-title">供应商服务协议</div>
+            <div class="ed-sub">
+              <span class="pill cyan"><i></i>编辑与预览一体</span>
+              <span class="pill">305 原文 / 208 译文</span>
+              <span class="pill amber"><i></i>未审 12</span>
+              <span class="pill mint"><i></i>术语锁 6</span>
+            </div>
+          </div>
+          <div class="ed-actions">
+            <div class="btn">⇩ 导入</div>
+            <div class="btn">✦ AI 翻译</div>
+            <div class="btn">✓ 交稿检查</div>
+            <div class="btn primary">↗ 导出</div>
+          </div>
+        </div>
+
+        <div class="progress">
+          <div class="bar"><i></i></div>
+          <div class="num">28 / 41 · 68%</div>
+          <div class="pill mint"><i></i>全部译完后可导出</div>
+        </div>
+
+        <div class="doc">
+          <div class="seg active">
+            <div class="no">01</div>
+            <div class="src">SUPPLIER SERVICES AGREEMENT</div>
+            <div class="tgt">供应商服务协议</div>
+            <div class="tools"><span class="tool ok">已审</span><span class="tool">AI 译</span></div>
+          </div>
+          <div class="seg">
+            <div class="no">02</div>
+            <div class="src">This Supplier Services Agreement (the “Agreement”) is made on 12 March 2026 between Northwind Trading Ltd., Hong Kong (the “Supplier”), and 上海澜图文化传播有限公司, whose registered address is 上海市黄浦区中山东一路 12 号 8 楼 (the “Customer”).</div>
+            <div class="tgt">本供应商服务协议（以下简称“本协议”）于 <span class="inl">12 March 2026</span> 由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司（注册地址为上海市黄浦区中山东一路 12 号 8 楼，以下简称“客户”）签订。</div>
+            <div class="tools"><span class="tool ok">已审</span><span class="tool">AI 译</span></div>
+          </div>
+          <div class="seg">
+            <div class="no">03</div>
+            <div class="src">1. Scope of Services</div>
+            <div class="tgt">1. 服务范围</div>
+            <div class="tools"><span class="tool">审</span><span class="tool">AI 译</span></div>
+          </div>
+          <div class="seg">
+            <div class="no">04</div>
+            <div class="src">1.1 The Supplier shall provide translation, proofreading and localization services for the materials listed in Schedule A, in accordance with the specifications agreed in writing by both parties.</div>
+            <div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div>
+            <div class="tools"><span class="tool ok">已审</span><span class="tool">AI 译</span></div>
+          </div>
+          <div class="seg">
+            <div class="no">05</div>
+            <div class="src">1.2 The Services include:</div>
+            <div class="tgt empty">点此输入译文…</div>
+            <div class="tools"><span class="tool">审</span><span class="tool">AI 译</span></div>
+          </div>
+          <div class="seg">
+            <div class="no">06</div>
+            <div class="src">translation of product manuals from English into Simplified Chinese;</div>
+            <div class="tgt empty">点此输入译文…</div>
+            <div class="tools"><span class="tool">审</span><span class="tool">AI 译</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector">
+        <div class="tabs"><div class="tab active">术语</div><div class="tab">老底</div><div class="tab">AI</div></div>
+        <div class="card">
+          <h4>本段命中 · 锁定</h4>
+          <div class="term"><span class="from">Supplier</span><span class="arrow">→</span><span class="to">供应商</span><span class="lock">LOCKED</span></div>
+          <div class="term"><span class="from">Customer</span><span class="arrow">→</span><span class="to">客户</span><span class="lock">LOCKED</span></div>
+          <div class="term"><span class="from">Agreement</span><span class="arrow">→</span><span class="to">本协议</span><span class="lock">LOCKED</span></div>
+        </div>
+        <div class="card">
+          <h4>老底参考 · 92%</h4>
+          <div class="match">
+            <div class="row"><span>Northwind 框架协议 2025</span><span>92%</span></div>
+            <div class="mini-bar"><i style="width:92%"></i></div>
+            <div class="ai-text" style="margin-top:2px">本协议由 Northwind Trading Ltd. 与客户于 2025 年签订…</div>
+          </div>
+          <div class="ghost-btn">查看完整句对</div>
+        </div>
+        <div class="card">
+          <h4>AI 建议 · 语气</h4>
+          <div class="ai-text">这一段是定义条款，建议保留 “(the “Supplier”)” 的括号形式，与后文引用一致。</div>
+          <div class="ghost-btn">采纳建议</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="ok"><i></i>自动保存 · 刚刚</span>
+      <span>deepseek-flash</span>
+      <span>上下文 ±2 段</span>
+      <span>术语锁 6 · 保真检查 0 问题</span>
+      <div class="grow"></div>
+      <span>J / K 切段 · ⌘S 保存 · V 预览</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ 任务 -->
+<div class="screen" id="screen-tasks">
+  <div class="layer">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><b>Aura Margin</b><span>Studio</span></div>
+      <div class="grow"></div>
+      <div class="cmd">搜索任务、客户 <kbd>⌘K</kbd></div>
+      <div class="icon-btn">◐</div>
+      <div class="avatar"></div>
+    </div>
+    <div class="tasks-head">
+      <div>
+        <h1>任务</h1>
+        <p>四个进行中，两个待收款。点任意卡片回到编辑。</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>04</b><span>进行中</span></div>
+        <div class="stat"><b>02</b><span>待收款</span></div>
+        <div class="stat"><b>¥ 8,420</b><span>本月应收</span></div>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="task">
+        <div class="top">
+          <div style="flex:1">
+            <div class="title">供应商服务协议</div>
+            <div class="client">张三 · 英文 → 中文</div>
+          </div>
+          <div class="ring" style="--p:68%"><b>68%</b></div>
+        </div>
+        <div class="meta"><span class="pill cyan"><i></i>翻译中</span><span class="pill">41 段</span><span class="pill amber"><i></i>未审 12</span></div>
+        <div class="task-desc">最新：1.2 The Services include:</div>
+        <div class="task-bar"><i style="width:68%"></i></div>
+        <div class="foot"><div class="amount">¥ 200.00 <small>报价</small></div><div class="grow"></div><div class="btn primary" style="height:30px">继续</div></div>
+      </div>
+      <div class="task">
+        <div class="top">
+          <div style="flex:1">
+            <div class="title">产品手册 2027</div>
+            <div class="client">李四 · 英文 → 中文</div>
+          </div>
+          <div class="ring" style="--p:12%"><b>12%</b></div>
+        </div>
+        <div class="meta"><span class="pill cyan"><i></i>翻译中</span><span class="pill">208 段</span><span class="pill mint"><i></i>术语锁 24</span></div>
+        <div class="task-desc">最新：2.4 安装与验收标准…</div>
+        <div class="task-bar"><i style="width:12%"></i></div>
+        <div class="foot"><div class="amount">¥ 1,860.00 <small>报价</small></div><div class="grow"></div><div class="btn" style="height:30px">打开</div></div>
+      </div>
+      <div class="task">
+        <div class="top">
+          <div style="flex:1">
+            <div class="title">M1 报价验收</div>
+            <div class="client">内部 · 英文 → 中文</div>
+          </div>
+          <div class="ring" style="--p:100%"><b>100%</b></div>
+        </div>
+        <div class="meta"><span class="pill mint"><i></i>已平账</span><span class="pill">12 段</span><span class="pill">已交稿</span></div>
+        <div class="task-desc">已交稿 · 验收通过 · 已平账</div>
+        <div class="task-bar"><i style="width:100%"></i></div>
+        <div class="foot"><div class="amount">¥ 200.00 <small>已收</small></div><div class="grow"></div><div class="btn" style="height:30px">查看账本</div></div>
+      </div>
+      <div class="task">
+        <div class="top">
+          <div style="flex:1">
+            <div class="title">保密协议（英译中）</div>
+            <div class="client">王五 · 英文 → 中文</div>
+          </div>
+          <div class="ring" style="--p:0%"><b>0%</b></div>
+        </div>
+        <div class="meta"><span class="pill amber"><i></i>待报价</span><span class="pill">27 段</span><span class="pill">未导入</span></div>
+        <div class="task-desc">尚未导入文件，先报价再开工</div>
+        <div class="task-bar"><i style="width:0%"></i></div>
+        <div class="foot"><div class="amount">¥ — <small>未报价</small></div><div class="grow"></div><div class="btn" style="height:30px">报价</div></div>
+      </div>
+      <div class="task">
+        <div class="top">
+          <div style="flex:1">
+            <div class="title">年度财报摘要</div>
+            <div class="client">赵六 · 中文 → 英文</div>
+          </div>
+          <div class="ring" style="--p:100%"><b>100%</b></div>
+        </div>
+        <div class="meta"><span class="pill amber"><i></i>待收款</span><span class="pill">96 段</span><span class="pill">已交稿</span></div>
+        <div class="task-desc">已交稿 3 天 · 账期 30 天</div>
+        <div class="task-bar"><i style="width:100%"></i></div>
+        <div class="foot"><div class="amount">¥ 3,200.00 <small>应收</small></div><div class="grow"></div><div class="btn" style="height:30px">记一笔</div></div>
+      </div>
+      <div class="task" style="border-style:dashed; align-items:center; justify-content:center; color:var(--muted)">
+        <div style="font-size:26px">＋</div>
+        <div style="font-size:12.5px">新建任务 · 拖入文件即可</div>
+      </div>
+    </div>
+    <div class="status"><span class="ok"><i></i>本地优先 · 数据只在你这台机器</span><div class="grow"></div><span>⌘K 搜索 · N 新建</span></div>
+  </div>
+</div>
+
+<!-- ================================================================ 设置 -->
+<div class="screen" id="screen-settings">
+  <div class="layer">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><b>Aura Margin</b><span>Studio</span></div>
+      <div class="grow"></div>
+      <div class="cmd">搜索设置 <kbd>⌘K</kbd></div>
+      <div class="icon-btn">◐</div>
+      <div class="avatar"></div>
+    </div>
+    <div class="body">
+      <div class="rail">
+        <div class="dot">▤</div><div class="dot">◫</div><div class="dot">⌗</div><div class="dot">◎</div>
+        <div class="grow"></div><div class="dot active">⚙</div>
+      </div>
+      <div style="flex:1; position:relative; background: radial-gradient(700px 400px at 40% 20%, rgba(94,231,255,.08), transparent 70%)"></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="modal">
+      <div class="modal-nav">
+        <b>设置</b>
+        <div class="nav-item active">✦ 模型</div>
+        <div class="nav-item">✎ 提示词</div>
+        <div class="nav-item">✉ 邮箱</div>
+        <div class="nav-item">⇩ 导出</div>
+        <div class="nav-item">⚖ 版本</div>
+        <div class="grow"></div>
+        <div class="nav-item">◔ 快捷键</div>
+      </div>
+      <div class="modal-main">
+        <div class="modal-head"><h3>模型</h3><div class="close">×</div></div>
+        <div class="model-row"><div class="dot"></div><div style="font-size:13px">deepseek-flash</div><div style="color:var(--muted); font-size:11px">已配置 · sk-…c8bf</div><div class="grow"></div><div class="pill mint"><i></i>连接正常</div></div>
+        <div class="field"><label>接口地址</label><div class="input mono">https://api.deepseek.com/v1</div></div>
+        <div class="row-2">
+          <div class="field"><label>模型名</label><div class="input mono">deepseek-flash</div></div>
+          <div class="field"><label>思考强度</label><div class="input">跟随供应商默认</div></div>
+        </div>
+        <div class="field"><label>API Key</label><div class="input mono">••••••••••••••••••••  c8bf</div></div>
+        <div class="row-2">
+          <div class="field"><label>上下文段数</label><div class="input">± 2 段</div></div>
+          <div class="field"><label>输出上限</label><div class="input">跟随模型</div></div>
+        </div>
+        <div class="usage">
+          <div class="u"><b>128</b><span>本月调用</span></div>
+          <div class="u"><b>¥ 3.20</b><span>估算成本</span></div>
+          <div class="u"><b>0.9s</b><span>平均延迟</span></div>
+        </div>
+        <div class="modal-foot"><div class="btn">测试连接</div><div class="btn primary">保存</div></div>
+      </div>
+    </div>
+    <div class="status"><span class="ok"><i></i>所有配置只存本地</span><div class="grow"></div><span>Esc 关闭</span></div>
+  </div>
+</div>
+
+
+</body>
+</html>
