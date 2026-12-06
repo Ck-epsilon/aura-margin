@@ -80,4 +80,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
           }
-          gh release upload $tag dist/*.zip dist/*.sha256 --clobber=true`n          gh release edit $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
+          $assets = gh release view $tag --json assets --jq '.assets[].name'
+          foreach ($asset in $assets) {
+            if ($asset) { gh release delete-asset $tag $asset --yes }
+          }
+          gh release upload $tag dist/*.zip dist/*.sha256
+          gh release edit $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
