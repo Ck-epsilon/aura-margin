@@ -29,6 +29,8 @@ class JobUpdate(BaseModel):
     client_name: str | None = Field(default=None, max_length=120)
     source_lang: str | None = Field(default=None, max_length=16)
     target_lang: str | None = Field(default=None, max_length=16)
+    prompt_preset: str | None = Field(default=None, max_length=40)
+    prompt_text: str | None = Field(default=None, max_length=2000)
 
 
 def job_detail(db: Database, job_id: str) -> dict:
@@ -130,6 +132,13 @@ def update_job(job_id: str, payload: JobUpdate, request: Request) -> dict:
         name = payload.client_name.strip()
         fields["client_name"] = name
         fields["client_id"] = ensure_client(db, name)
+    if payload.prompt_preset is not None:
+        from app.llm.prompts import normalize_preset
+
+        value = payload.prompt_preset.strip()
+        fields["prompt_preset"] = normalize_preset(value) if value else ""
+    if payload.prompt_text is not None:
+        fields["prompt_text"] = payload.prompt_text.strip()
     if not fields:
         return job_detail(db, job_id)
     fields["updated_at"] = now_iso()

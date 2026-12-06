@@ -16,6 +16,9 @@ DEFAULT_MAIL_AUTO = {"enabled": False, "interval_minutes": 5}
 TRANSLATE_KEY = "translate.prefs"
 DEFAULT_TRANSLATE = {"context": 1}
 
+PROMPT_KEY = "translate.prompt"
+DEFAULT_PROMPT = {"preset": "general", "custom": ""}
+
 SIZE_RANGE = (6.0, 48.0)
 
 
@@ -100,3 +103,32 @@ def write_translate_prefs(db: Database, context: int) -> dict:
             (TRANSLATE_KEY, json.dumps({"context": value}), now_iso()),
         )
     return {"context": value}
+
+
+def read_prompt_config(db: Database) -> dict:
+    from app.llm.prompts import normalize_preset
+
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (PROMPT_KEY,)).fetchone()
+    config = dict(DEFAULT_PROMPT)
+    if row is not None:
+        try:
+            data = json.loads(row["value"])
+        except json.JSONDecodeError:
+            data = {}
+        config["preset"] = normalize_preset(str(data.get("preset") or "general"))
+        config["custom"] = str(data.get("custom") or "")[:2000]
+    return config
+
+
+def write_prompt_config(db: Database, preset: str, custom: str) -> dict:
+    from app.llm.prompts import normalize_preset
+
+    config = {"preset": normalize_preset(preset), "custom": (custom or "").strip()[:2000]}
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (PROMPT_KEY, json.dumps(config, ensure_ascii=False), now_iso()),
+        )
+    return config

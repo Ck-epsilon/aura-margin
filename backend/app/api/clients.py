@@ -15,6 +15,7 @@ class ClientUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     email: str = Field(default="", max_length=200)
     notes: str = Field(default="", max_length=2000)
+    industry: str = Field(default="", max_length=60)
 
 
 class ClientMerge(BaseModel):
@@ -61,6 +62,7 @@ def _summary(conn, row) -> dict:
         "name": row["name"],
         "email": row["email"],
         "notes": row["notes"],
+        "industry": row["industry"],
         "order_count": len(jobs),
         "last_job_at": jobs[0]["created_at"] if jobs else None,
         "quoted_total_cents": quotes["quoted_total_cents"],
@@ -114,8 +116,14 @@ def update_client(client_id: str, payload: ClientUpdate, request: Request) -> di
                 (name, now_iso(), client_id),
             )
         conn.execute(
-            "UPDATE clients SET email = ?, notes = ?, updated_at = ? WHERE id = ?",
-            (payload.email.strip(), payload.notes.strip(), now_iso(), client_id),
+            "UPDATE clients SET email = ?, notes = ?, industry = ?, updated_at = ? WHERE id = ?",
+            (
+                payload.email.strip(),
+                payload.notes.strip(),
+                payload.industry.strip(),
+                now_iso(),
+                client_id,
+            ),
         )
         row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
         return _summary(conn, row)
@@ -144,6 +152,10 @@ def merge_clients(payload: ClientMerge, request: Request) -> dict:
             "UPDATE pricing_rules SET client_id = ?, updated_at = ? WHERE client_id = ?",
             (target["id"], now, source["id"]),
         )
+        if not target["industry"] and source["industry"]:
+            conn.execute(
+                "UPDATE clients SET industry = ? WHERE id = ?", (source["industry"], target["id"])
+            )
         conn.execute("DELETE FROM clients WHERE id = ?", (source["id"],))
         row = conn.execute("SELECT * FROM clients WHERE id = ?", (target["id"],)).fetchone()
         return _summary(conn, row)

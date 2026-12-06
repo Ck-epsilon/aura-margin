@@ -7,16 +7,39 @@ from pydantic import BaseModel, Field
 
 from app.core.terms import contains_term
 from app.core.util import now_iso
-from app.llm.gateway import LlmError
+from app.llm.gateway import LANGUAGE_NAMES, LlmError
+from app.llm.prompts import compose, normalize_preset
 from app.llm.service import translate_text
 from app.store.db import Database
-from app.store.preferences import read_translate_prefs
+from app.store.preferences import read_prompt_config, read_translate_prefs
 
 router = APIRouter()
 
 
 class BatchRequest(BaseModel):
     limit: int = Field(default=10, ge=1, le=50)
+
+
+def _prompt_system(
+    db: Database,
+    *,
+    job_preset: str,
+    job_text: str,
+    source_lang: str,
+    target_lang: str,
+) -> str:
+    """任务级覆盖优先；没覆盖就用全局设置。"""
+    config = read_prompt_config(db)
+    if job_preset:
+        preset, custom = normalize_preset(job_preset), job_text or ""
+    else:
+        preset, custom = config["preset"], config["custom"]
+    return compose(
+        source=LANGUAGE_NAMES.get(source_lang, source_lang),
+        target=LANGUAGE_NAMES.get(target_lang, target_lang),
+        preset_id=preset,
+        custom_text=custom,
+    )
 
 
 def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
@@ -69,7 +92,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
     with db.session() as conn:
         row = conn.execute(
             """
-            SELECT s.*, j.source_lang, j.target_lang
+            SELECT s.*, j.source_lang, j.target_lang, j.prompt_preset, j.prompt_text
             FROM segments s
             JOIN documents d ON d.id = s.document_id
             JOIN jobs j ON j.id = d.job_id
@@ -95,6 +118,13 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
             glossary=_glossary_for(db, row["source_text"]),
+            prompt_system=_prompt_system(
+                db,
+                job_preset=row["prompt_preset"] or "",
+                job_text=row["prompt_text"] or "",
+                source_lang=row["source_lang"],
+                target_lang=row["target_lang"],
+            ),
         )
     except LlmError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -131,8 +161,8 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
 
     with db.session() as conn:
         document = conn.execute(
-            "SELECT d.*, j.source_lang, j.target_lang FROM documents d"
-            " JOIN jobs j ON j.id = d.job_id WHERE d.id = ?",
+            "SELECT d.*, j.source_lang, j.target_lang, j.prompt_preset, j.prompt_text"
+            " FROM documents d JOIN jobs j ON j.id = d.job_id WHERE d.id = ?",
             (document_id,),
         ).fetchone()
         if document is None:
@@ -158,6 +188,13 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
 
     translated = 0
     errors: list[dict] = []
+    prompt_system = _prompt_system(
+        db,
+        job_preset=document["prompt_preset"] or "",
+        job_text=document["prompt_text"] or "",
+        source_lang=document["source_lang"],
+        target_lang=document["target_lang"],
+    )
     for row, before, after in pending:
         try:
             text, _cached = translate_text(
@@ -169,6 +206,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
                 source_lang=document["source_lang"],
                 target_lang=document["target_lang"],
                 glossary=_glossary_for(db, row["source_text"]),
+                prompt_system=prompt_system,
             )
         except LlmError as exc:
             errors.append({"anchor": row["anchor"], "message": str(exc)})

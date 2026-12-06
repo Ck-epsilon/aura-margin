@@ -149,6 +149,7 @@ def translate_text(
     target_lang: str = "zh",
     temperature: float = 0.2,
     glossary: list[tuple[str, str]] | None = None,
+    prompt_system: str | None = None,
 ) -> tuple[str, bool]:
     """返回（译文，是否命中缓存）。同样的提示词不重复花钱。"""
     references, style = reference_context(db, source_text)
@@ -161,6 +162,7 @@ def translate_text(
         glossary=glossary,
         references=references,
         style=style,
+        system_override=prompt_system,
     )
     cache_key = _cache_key(gateway.model, messages)
     with db.session() as conn:

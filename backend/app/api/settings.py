@@ -6,15 +6,18 @@ from app.documents import counting
 from app.llm.gateway import LlmError
 from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
 from app.llm.providers import all_providers, provider_for_base_url
+from app.llm.prompts import PRESETS as PROMPT_PRESETS
 from app.llm.thinking import clamp
 from app.store.db import Database
 from app.store.preferences import (
     SIZE_RANGE,
     read_export_font,
     read_mail_auto,
+    read_prompt_config,
     read_translate_prefs,
     write_export_font,
     write_mail_auto,
+    write_prompt_config,
     write_translate_prefs,
 )
 
@@ -52,6 +55,11 @@ class TranslateUpdate(BaseModel):
     context: int = Field(default=1, ge=0, le=3)
 
 
+class PromptUpdate(BaseModel):
+    preset: str = Field(default="general", max_length=40)
+    custom: str = Field(default="", max_length=2000)
+
+
 def _rules(db: Database) -> list[dict]:
     with db.session() as conn:
         rows = conn.execute(
@@ -77,7 +85,19 @@ def get_settings(request: Request) -> dict:
         "llm_providers": all_providers(),
         "mail_auto": read_mail_auto(db),
         "translate": read_translate_prefs(db),
+        "prompt": read_prompt_config(db),
+        "prompt_presets": PROMPT_PRESETS,
     }
+
+
+@router.get("/settings/prompt")
+def get_prompt(request: Request) -> dict:
+    return read_prompt_config(request.app.state.db)
+
+
+@router.put("/settings/prompt")
+def update_prompt(payload: PromptUpdate, request: Request) -> dict:
+    return write_prompt_config(request.app.state.db, payload.preset, payload.custom)
 
 
 @router.get("/settings/translate")

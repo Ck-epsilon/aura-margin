@@ -567,6 +567,21 @@
       </section>
 
       <section>
+        <h2>翻译提示词</h2>
+        <label class="field">
+          <span>预设</span>
+          <select id="prompt-preset"></select>
+        </label>
+        <p class="muted small" id="prompt-desc" style="margin:8px 0 0"></p>
+        <label class="field">
+          <span>补充要求（可留空）</span>
+          <textarea id="prompt-custom" rows="4" maxlength="2000" placeholder="例如：称呼统一用「您」；公司名保留英文不译"></textarea>
+        </label>
+        <div class="row"><button type="button" id="prompt-save">保存提示词</button></div>
+        <p class="muted small" style="margin:8px 0 0">只译原文、数字不得改写、占位符保留这些硬规则不可关闭。</p>
+      </section>
+
+      <section>
         <h2>邮箱</h2>
         <label class="field">
           <span>邮箱类型</span>
@@ -633,6 +648,7 @@
             <div class="flags" id="doc-flags"></div>
           </div>
           <div class="spacer"></div>
+          <select id="job-prompt" title="本任务提示词" style="width:116px;flex:none"></select>
           <select id="doc-rule" title="本文档字数口径" style="width:124px;flex:none"></select>
           <div class="counts" id="counts">—</div>
           <span class="ai-status" id="ai-status"></span>
@@ -859,7 +875,8 @@
       </div>
       <div class="sheet-body">
         <div id="clients-list"></div>
-        <h3 class="sheet-sub">合并客户</h3>
+        <h3 class="sheet-sub">合并重复客户</h3>
+        <p class="muted small" style="margin:0 0 8px">同一家公司因改名、邮件显示名不同产生了多条档案时，用这里并成一条；行业分类直接改上面的「行业」。</p>
         <div class="row">
           <select id="merge-source" style="flex:1"></select>
           <span class="muted small">并入</span>
@@ -905,7 +922,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" } };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [] };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1010,6 +1027,7 @@
         data.llm && data.llm.has_key ? `已保存 ${data.llm.key_hint}，留空不改` : "粘贴 API Key";
 
       state.llmProviders = data.llm_providers || [];
+      state.promptPresets = data.prompt_presets || [];
       state.llmPrefs = {
         thinking: (data.llm && data.llm.thinking) || "auto",
         effort: (data.llm && data.llm.reasoning_effort) || "",
@@ -1018,6 +1036,20 @@
         ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
       );
       $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
+      $("prompt-preset").replaceChildren(
+        ...(data.prompt_presets || []).map((preset) =>
+          el("option", { value: preset.id, text: preset.name })
+        )
+      );
+      $("job-prompt").replaceChildren(
+        el("option", { value: "", text: "全局提示词" }),
+        ...(data.prompt_presets || []).map((preset) =>
+          el("option", { value: preset.id, text: preset.name })
+        )
+      );
+      $("prompt-preset").value = (data.prompt && data.prompt.preset) || "general";
+      $("prompt-custom").value = (data.prompt && data.prompt.custom) || "";
+      updatePromptDesc();
       $("translate-context").value = String((data.translate && data.translate.context) ?? 1);
       syncLlmProvider(false);
 
@@ -1250,6 +1282,40 @@
       )));
     }
 
+    function updatePromptDesc() {
+      const preset = state.promptPresets.find((item) => item.id === $("prompt-preset").value);
+      $("prompt-desc").textContent = preset ? preset.description : "";
+    }
+
+    async function savePrompt() {
+      try {
+        await api("/api/settings/prompt", {
+          method: "PUT",
+          body: JSON.stringify({
+            preset: $("prompt-preset").value,
+            custom: $("prompt-custom").value,
+          }),
+        });
+        toast("提示词已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function setJobPrompt() {
+      if (!state.job) return;
+      try {
+        const updated = await api(`/api/jobs/${state.job.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ prompt_preset: $("job-prompt").value }),
+        });
+        state.job = updated;
+        toast($("job-prompt").value ? "本任务已改用该提示词" : "本任务改回全局提示词", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     async function renameJob(job) {
       const title = window.prompt("新的任务名", job.title);
       if (title === null) return;
@@ -1321,6 +1387,7 @@
       $("placeholder").hidden = true;
       $("workspace").hidden = false;
       $("doc-name").textContent = state.job.title;
+      $("job-prompt").value = state.job.prompt_preset || "";
       $("doc-flags").replaceChildren();
       $("segment-list").replaceChildren();
       $("counts").textContent = "—";
@@ -2576,6 +2643,11 @@
 
     function clientRow(client) {
       const name = el("input", { value: client.name, maxlength: "120" });
+      const industry = el("input", {
+        value: client.industry || "",
+        maxlength: "60",
+        placeholder: "行业，如：法律 / 制造 / 电商",
+      });
       const email = el("input", { value: client.email || "", maxlength: "200", placeholder: "邮箱" });
       const notes = el("input", { value: client.notes || "", maxlength: "500", placeholder: "备注" });
       const save = el("button", {
@@ -2588,6 +2660,7 @@
                 name: name.value.trim(),
                 email: email.value.trim(),
                 notes: notes.value.trim(),
+                industry: industry.value.trim(),
               }),
             });
             toast("客户已保存", "ok");
@@ -2603,10 +2676,15 @@
           el("strong", { text: client.name }),
           el("span", {
             class: "muted small",
-            text: `${client.order_count} 单${client.last_job_at ? " · 最近 " + formatTime(client.last_job_at) : ""}`,
+            text: [
+              client.industry || "未填行业",
+              `${client.order_count} 单`,
+              client.last_job_at ? `最近 ${formatTime(client.last_job_at)}` : "",
+            ].filter(Boolean).join(" · "),
           })
         ),
         name,
+        industry,
         email,
         notes,
         save
@@ -2822,6 +2900,9 @@
         searchTimer = setTimeout(() => loadJobs(), 250);
       });
       $("job-status-filter").addEventListener("change", () => loadJobs());
+      $("prompt-preset").addEventListener("change", () => updatePromptDesc());
+      $("prompt-save").addEventListener("click", () => savePrompt());
+      $("job-prompt").addEventListener("change", () => setJobPrompt());
       $("doc-rule").addEventListener("change", async () => {
         if (!state.doc) return;
         try {
