@@ -12,7 +12,7 @@
 | 双栏手改译文，失焦或 Ctrl+Enter 保存 | 改一段，刷新页面后仍在 |
 | AI 精翻（兼容 Chat Completions） | 单段「AI 译」或整篇「AI 翻译」，结果直接进译文框 |
 | 模型供应商预设 | 下拉选 DeepSeek / 通义 / Kimi / 智谱 / 硅基流动 / 豆包 / OpenAI / Gemini / OpenRouter，自动填地址，模型名可改 |
-| 思考模式与强度 | 按供应商映射参数：DeepSeek/智谱/方舟用 `thinking.type`，通义/硅基用 `enable_thinking`，OpenAI/Gemini/Kimi 用 `reasoning_effort`，OpenRouter 用 `reasoning.effort`；默认全部不干预 |
+| 思考模式与强度 | 统一五档 minimal/low/medium/high/max，按供应商映射原生参数与档位（DeepSeek/智谱/方舟用 `thinking.type`，通义/硅基用 `enable_thinking`，OpenAI/Gemini/Kimi 用 `reasoning_effort`，OpenRouter 用 `reasoning.effort`） |
 | 术语表 | 记原文词与规定译法；AI 翻译自动带上，交稿检查会查漏 |
 | 老底三层导入与检索 | 填文件夹路径 → 扫描 → 导入；中文按双字切分检索，每批可整批撤回 |
 | 交稿前检查 | 未译、数字对不上、同一句译法不一致、术语不照词表、格式风险，点条目跳转 |
@@ -89,7 +89,7 @@ cd backend
 - 收信可手动也可后台轮询（最小 1 分钟），拉最近 20 封并按 Message-ID 去重；进程退出即停。
 - AI 翻译是同步请求，一次最多 5 段，整篇由前端分批循环；上下文取前后各一段。
 - 默认不干预供应商的思考设置；开了思考的供应商，翻译输出上限自动放到 8000 token。测试连接会要求模型只回一个 `ok`。
-- 思考参数的映射按 2026-12 各家官方文档实现，模型级差异仍然存在（例如 GLM-5.3 起不允许关闭思考、方舟部分模型只支持 auto）。选到不支持的档位会被服务端拒绝，报错原文会显示在界面上，不会静默降级。
+- 思考强度统一用五档，再映射到各家原生值：DeepSeek/智谱/Kimi 的 medium 归到 high、minimal 归到 low；Gemini 的 max 归到 high；没有关闭开关的供应商（Kimi/OpenAI/Gemini），「关闭」降到最低档并在界面上写明。映射按 2026-12 各家文档实现，选到模型不支持的档位会被服务端拒绝，报错原文直接显示。
 - 导出件只含译文：没有译文的正文与表格段落留空；页眉页脚不翻译，保留原样。
 - 含超链接的段落改写后链接会消失；段内多格式会被合并为第一种；脚注、批注、文本框不处理——导入时都会标注。
 - 收款凭证只存不认，金额手填；汇率手填，不抓牌价。

@@ -1580,29 +1580,27 @@
       );
 
       $("llm-thinking-field").hidden = !caps;
-      $("llm-effort-field").hidden = !caps || !(caps.efforts || []).length;
+      $("llm-effort-field").hidden = !caps;
       $("llm-thinking").replaceChildren(
         el("option", { value: "auto", text: "跟随供应商默认" }),
-        ...(caps && caps.switch
-          ? [
-              el("option", { value: "enabled", text: "开启" }),
-              el("option", { value: "disabled", text: "关闭" }),
-            ]
-          : [])
+        el("option", { value: "enabled", text: "开启" }),
+        el("option", {
+          value: "disabled",
+          text: caps && caps.switch ? "关闭" : "关闭（降到最低档）",
+        })
       );
       $("llm-effort").replaceChildren(
         el("option", { value: "", text: "跟随默认" }),
-        ...((caps && caps.efforts) || []).map((value) => el("option", { value, text: value }))
+        ...((caps && caps.levels) || []).map((value) => el("option", { value, text: value }))
       );
 
       const wantedThinking = applyDefaults ? "auto" : state.llmPrefs.thinking;
       const wantedEffort = applyDefaults ? "" : state.llmPrefs.effort;
-      $("llm-thinking").value =
-        caps && caps.switch && ["enabled", "disabled"].includes(wantedThinking)
-          ? wantedThinking
-          : "auto";
+      $("llm-thinking").value = ["enabled", "disabled"].includes(wantedThinking)
+        ? wantedThinking
+        : "auto";
       $("llm-effort").value =
-        caps && (caps.efforts || []).includes(wantedEffort) ? wantedEffort : "";
+        caps && (caps.levels || []).includes(wantedEffort) ? wantedEffort : "";
 
       const notes = [provider.note, caps && caps.note].filter(Boolean);
       $("llm-provider-note").textContent = notes.join(" ");

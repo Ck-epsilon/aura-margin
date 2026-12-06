@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from app.llm.thinking import CAPABILITIES
+from app.llm.thinking import capability
 
 PROVIDERS = [
     {
@@ -84,7 +84,7 @@ PROVIDERS = [
 
 
 def _with_capability(provider: dict) -> dict:
-    return {**provider, "thinking": CAPABILITIES.get(provider["id"])}
+    return {**provider, "thinking": capability(provider["id"])}
 
 
 def all_providers() -> list[dict]:

@@ -1,126 +1,126 @@
 """各家思考模式的参数映射。
 
-同一件事，各家的字段不一样（2026-12 各家官方文档）：
+统一成五档标准强度（minimal / low / medium / high / max），再映射到各家原生的字段和取值：
 
-- DeepSeek / 智谱 GLM / 火山方舟：`thinking: {"type": "enabled"|"disabled"}` + `reasoning_effort`
-- 阿里百炼 / 硅基流动：`enable_thinking: bool` + `reasoning_effort`（阿里部分模型用 `thinking_budget`）
-- Kimi：只有 `reasoning_effort`（low/high/max），没有关闭开关
-- OpenAI：`reasoning_effort`（minimal/low/medium/high），推理模型不能真正关
-- Gemini（OpenAI 兼容口）：`reasoning_effort`，映射到它的 thinking 档位
-- OpenRouter：归一化成 `reasoning: {"effort": ...}` 或 `reasoning: {"enabled": false}`
+- DeepSeek / 智谱 / Kimi：只有 low / high / max，medium 归到 high，minimal 归到 low
+- 火山方舟 / 通义 / 硅基流动 / OpenRouter：原生支持 minimal 起的多档，按原值发
+- OpenAI：minimal / low / medium / high，max 归到 high
+- Gemini：low / medium / high，minimal 归到 low，max 归到 high
+
+开关字段也统一：能用 `thinking.type` 的用 type，能用 `enable_thinking` 的用布尔，
+OpenRouter 用 `reasoning.enabled`；Kimi / OpenAI / Gemini 没有真正的关闭开关，
+「关闭」会降到它们的最低档。
 
 这里只做「用户显式选了才发」；选「跟随供应商默认」时什么都不发。
 """
 
 from __future__ import annotations
 
+LEVELS = ["minimal", "low", "medium", "high", "max"]
+
+# 每家原生档位；没列出的一律按 low 处理（也就是最低档）
+EFFORT_MAP: dict[str, dict[str, str]] = {
+    "deepseek": {"minimal": "low", "low": "low", "medium": "high", "high": "high", "max": "max"},
+    "zhipu": {"minimal": "low", "low": "low", "medium": "high", "high": "high", "max": "max"},
+    "kimi": {"minimal": "low", "low": "low", "medium": "high", "high": "high", "max": "max"},
+    "ark": {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "max": "max"},
+    "qwen": {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "max": "max"},
+    "siliconflow": {"minimal": "low", "low": "low", "medium": "high", "high": "high", "max": "max"},
+    "openai": {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "max": "high"},
+    "gemini": {"minimal": "low", "low": "low", "medium": "medium", "high": "high", "max": "high"},
+    "openrouter": {"minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "max": "max"},
+}
+
 CAPABILITIES: dict[str, dict] = {
     "deepseek": {
         "switch": True,
-        "efforts": ["low", "high", "max"],
-        "note": "官方默认开思考（high）；想更快或更省可调低或关闭。",
+        "note": "官方默认开思考（high）；五档统一映射，medium 按 high 发送。",
     },
     "zhipu": {
         "switch": True,
-        "efforts": ["low", "high", "max"],
         "note": "GLM-5.3 起不允许关闭思考，选「关闭」会被服务端拒绝。",
     },
-    "ark": {
-        "switch": True,
-        "efforts": ["minimal", "low", "medium", "high", "max"],
-        "note": "豆包按模型支持 thinking 的 auto / enabled / disabled。",
-    },
-    "qwen": {
-        "switch": True,
-        "efforts": ["low", "medium", "high", "max"],
-        "note": "通义用 enable_thinking 开关，qwen4 起支持 reasoning_effort。",
-    },
+    "ark": {"switch": True, "note": "档位按原值发送，模型支持范围以控制台为准。"},
+    "qwen": {"switch": True, "note": "用 enable_thinking 开关，强度走 reasoning_effort。"},
     "siliconflow": {
         "switch": True,
-        "efforts": ["low", "medium", "high", "max"],
-        "note": "不同模型支持度不同，部分模型会忽略这些参数。",
+        "note": "中低档会合并到 high，max 按 max 发送；部分模型会忽略这些参数。",
     },
     "kimi": {
         "switch": False,
-        "efforts": ["low", "high", "max"],
-        "note": "Kimi 思考模型只能调强度，不能关闭思考。",
+        "note": "Kimi 思考模型不能关闭，「关闭」会降到 low。",
     },
     "openai": {
         "switch": False,
-        "efforts": ["minimal", "low", "medium", "high"],
-        "note": "OpenAI 推理模型不能真正关闭思考，最低只能到 minimal。",
+        "note": "OpenAI 推理模型不能真正关闭，「关闭」按 minimal 发送。",
     },
     "gemini": {
         "switch": False,
-        "efforts": ["low", "medium", "high"],
-        "note": "Gemini 的思考开关不能完全关闭，只能调档位。",
+        "note": "Gemini 不能完全关闭，「关闭」按 low 发送，max 按 high 发送。",
     },
     "openrouter": {
         "switch": True,
-        "efforts": ["minimal", "low", "medium", "high", "max"],
         "note": "OpenRouter 会把档位归一化后转发给具体模型。",
     },
 }
 
 
 def capability(provider_id: str) -> dict | None:
-    return CAPABILITIES.get(provider_id)
+    caps = CAPABILITIES.get(provider_id)
+    if caps is None:
+        return None
+    return {**caps, "levels": LEVELS}
 
 
 def clamp(provider_id: str, thinking: str, effort: str) -> tuple[str, str]:
-    """把用户的选择收拢到这家支持的范围内。"""
-    caps = CAPABILITIES.get(provider_id)
-    if caps is None:
+    """把用户的选择收拢到标准档位。"""
+    if provider_id not in CAPABILITIES:
         return "auto", ""
-    if not caps["switch"]:
-        thinking = "auto"
     if thinking not in {"auto", "enabled", "disabled"}:
         thinking = "auto"
-    if effort not in caps["efforts"]:
+    if effort not in LEVELS:
         effort = ""
     return thinking, effort
 
 
+def native_effort(provider_id: str, effort: str) -> str:
+    """标准档位 → 这家认的值。"""
+    mapping = EFFORT_MAP.get(provider_id, {})
+    return mapping.get(effort, effort)
+
+
 def payload(provider_id: str, thinking: str, effort: str) -> dict:
     """返回要并进请求体的字段；空 dict 表示不干预。"""
-    caps = CAPABILITIES.get(provider_id)
-    if caps is None:
+    if provider_id not in CAPABILITIES:
         return {}
     thinking, effort = clamp(provider_id, thinking, effort)
+    caps = CAPABILITIES[provider_id]
+    native = native_effort(provider_id, effort) if effort else ""
 
-    if provider_id in {"deepseek", "zhipu", "ark"}:
-        body: dict = {}
-        if thinking != "auto":
-            body["thinking"] = {"type": thinking}
-        if effort and thinking != "disabled":
-            body["reasoning_effort"] = effort
-        return body
-
-    if provider_id in {"qwen", "siliconflow"}:
-        body = {}
-        if thinking != "auto":
-            body["enable_thinking"] = thinking == "enabled"
-        if effort and thinking != "disabled":
-            body["reasoning_effort"] = effort
-        return body
+    if not caps["switch"]:
+        # 没有真正的关闭开关：关闭 = 最低档
+        if thinking == "disabled":
+            return {"reasoning_effort": native_effort(provider_id, "minimal")}
+        if thinking == "enabled" and not native:
+            return {}  # 开启但不指定强度，交给供应商默认
+        return {"reasoning_effort": native} if native else {}
 
     if provider_id == "openrouter":
         if thinking == "disabled":
             return {"reasoning": {"enabled": False}}
-        body = {}
+        body: dict = {}
         if thinking == "enabled":
             body["enabled"] = True
-        if effort:
-            body["effort"] = effort
+        if native:
+            body["effort"] = native
         return {"reasoning": body} if body else {}
 
-    if provider_id == "kimi":
-        return {"reasoning_effort": effort} if effort else {}
+    if thinking == "disabled":
+        return {"thinking": {"type": "disabled"}}
 
-    if provider_id == "openai":
-        return {"reasoning_effort": effort} if effort else {}
-
-    if provider_id == "gemini":
-        return {"reasoning_effort": effort} if effort else {}
-
-    return {}
+    body = {}
+    if thinking == "enabled":
+        body["thinking"] = {"type": "enabled"}
+    if native:
+        body["reasoning_effort"] = native
+    return body
