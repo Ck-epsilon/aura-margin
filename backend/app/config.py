@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 APP_NAME = "aura-margin"
-APP_VERSION = "0.3.3"
+APP_VERSION = "0.3.4"
 DEFAULT_PORT = 17860
 
 WORKSPACE_DIRS = ("db", "secrets", "jobs", "legacy_vault", "receipts", "backups", "logs")

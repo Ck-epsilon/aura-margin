@@ -1033,6 +1033,27 @@
   .segment-toolbar .segmented { flex: none; }
   #segment-filter button { padding: 4px 10px; font-size: 12px; }
   .docbar { position: sticky; top: 0; z-index: 6; background: rgba(255, 255, 255, .78); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); }
+  .seg-popover {
+    position: fixed; z-index: 1200; width: 300px; padding: 14px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .96);
+    border: 1px solid rgba(255, 255, 255, .95);
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .22);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+  }
+  .seg-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .seg-pop-head b { font-size: 11px; letter-spacing: .08em; color: var(--muted); }
+  .seg-pop-head button { border: 0; background: transparent; font-size: 18px; line-height: 1; padding: 2px 4px; }
+  .seg-pop-source {
+    max-height: 96px; overflow: auto; padding: 8px 9px; margin-bottom: 10px;
+    border-radius: 9px; background: rgba(0, 0, 0, .035);
+    font-size: 12px; line-height: 1.55; color: var(--muted);
+  }
+  .seg-pop-actions { display: flex; gap: 6px; }
+  .seg-pop-actions button { flex: 1; font-size: 12px; padding: 6px 4px; }
+  .seg-pop-draft { margin-top: 10px; padding: 8px; border-radius: 9px; background: rgba(0, 113, 227, .06); font-size: 11.5px; line-height: 1.5; }
+  .seg-pop-draft button { width: 100%; margin-top: 7px; }
 </style>
 </head>
 <body>
@@ -1375,7 +1396,7 @@
 
     <aside class="inspector">
       <div class="insp-head"><b>检查器</b><span id="insp-progress">—</span></div>
-      <section class="insp-card">
+      <section class="insp-card" hidden>
         <h3>当前段落</h3>
         <div class="insp-seg" id="insp-segment">点原文选中段落</div>
         <div class="insp-actions">
@@ -1772,7 +1793,23 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
+  <div class="seg-popover" id="seg-popover" hidden role="dialog" aria-label="段落快捷操作">
+  <div class="seg-pop-head">
+    <b id="seg-pop-title">段落</b>
+    <button type="button" id="seg-pop-close" title="关闭" aria-label="关闭">×</button>
+  </div>
+  <div class="seg-pop-source" id="seg-pop-source"></div>
+  <div class="seg-pop-actions">
+    <button type="button" id="seg-pop-ai">AI 建议</button>
+    <button type="button" id="seg-pop-review">标已审</button>
+    <button type="button" id="seg-pop-next">下一段</button>
+  </div>
+  <div class="seg-pop-draft" id="seg-pop-draft" hidden></div>
+</div>
+
+<script>
+  window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };
+</script>
   <script>
     const studio = window.__STUDIO__;
     const UNIT_NAMES = { per_1k_words: "千字", per_word: "词", per_page: "页", flat: "整单" };
@@ -3007,7 +3044,7 @@
 
     async function suggestFromInspector() {
       const segment = state.inspectSegment;
-      const box = $("insp-draft");
+      const box = currentInspectorDraftBox();
       if (!segment || !box) return;
       box.hidden = false;
       box.textContent = "模型正在生成建议…";
@@ -3025,6 +3062,60 @@
       }
     }
 
+    function currentInspectorDraftBox() {
+      const popover = $("seg-popover");
+      return popover && !popover.hidden ? $("seg-pop-draft") : $("insp-draft");
+    }
+
+    function openSegmentPopover(segment, event) {
+      const box = $("seg-popover");
+      if (!box) return;
+      state.inspectSegment = segment;
+      state.inspectorDraft = null;
+      renderInspector();
+      $("seg-pop-title").textContent = `第 ${segment.seq_index + 1} 段`;
+      $("seg-pop-source").textContent = segment.source_text || "（这一段没有原文）";
+      const caps = (state.edition && state.edition.capabilities) || {};
+      $("seg-pop-ai").textContent = caps.ai_translate ? "AI 建议" : "AI 建议 · Pro";
+      $("seg-pop-review").textContent = segment.reviewed ? "取消已审" : "标已审";
+      const draft = $("seg-pop-draft");
+      draft.hidden = true;
+      draft.replaceChildren();
+      box.hidden = false;
+      positionSegmentPopover(box, event);
+      box.dataset.segment = String(segment.id);
+    }
+
+    function positionSegmentPopover(box, event) {
+      const margin = 12;
+      const width = box.offsetWidth || 300;
+      const height = box.offsetHeight || 180;
+      const row = event?.target?.closest?.(".segment");
+      if (row) {
+        const rect = row.getBoundingClientRect();
+        let x = event?.clientX ?? rect.left;
+        x = Math.max(margin, Math.min(x, window.innerWidth - width - margin));
+        let y = rect.bottom + 10;
+        if (y + height > window.innerHeight - margin) {
+          y = Math.max(margin, rect.top - height - 10);
+        }
+        box.style.left = `${x}px`;
+        box.style.top = `${y}px`;
+        return;
+      }
+      let x = (event?.clientX ?? window.innerWidth / 2) + 16;
+      let y = (event?.clientY ?? window.innerHeight / 2) + 16;
+      x = Math.max(margin, Math.min(x, window.innerWidth - width - margin));
+      y = Math.max(margin, Math.min(y, window.innerHeight - height - margin));
+      box.style.left = `${x}px`;
+      box.style.top = `${y}px`;
+    }
+
+    function closeSegmentPopover() {
+      const box = $("seg-popover");
+      if (box) box.hidden = true;
+    }
+
     async function adoptInspectorDraft() {
       const segment = state.inspectSegment;
       if (!segment || !state.inspectorDraft) return;
@@ -3032,8 +3123,10 @@
       if (!saved) return;
       segment.target_text = state.inspectorDraft;
       renderSegments();
-      const box = $("insp-draft");
-      if (box) box.hidden = true;
+      for (const id of ["insp-draft", "seg-pop-draft"]) {
+        const box = $(id);
+        if (box) box.hidden = true;
+      }
       toast("已采用建议译文", "ok");
     }
 
@@ -3190,6 +3283,10 @@
           "data-placeholder": "点这里输入译文",
         });
         target.textContent = segment.target_text;
+        target.addEventListener("click", (event) => {
+          selectSegmentForInspector(segment);
+          openSegmentPopover(segment, event);
+        });
         target.addEventListener("input", () => {
           segment.target_text = target.textContent;
           segment.dirty = true;
@@ -3220,7 +3317,10 @@
           el("div", {
             class: "source",
             text: segment.source_text,
-            onclick: () => selectSegmentForInspector(segment),
+            onclick: (event) => {
+              selectSegmentForInspector(segment);
+              openSegmentPopover(segment, event);
+            },
           }),
           el("div", { class: "target-wrap" },
             el("div", { class: "target-tools" },
@@ -4870,6 +4970,32 @@
         translateMissing();
       });
       $("next-untranslated").addEventListener("click", () => focusNextUntranslated());
+      $("seg-pop-close").addEventListener("click", () => closeSegmentPopover());
+      $("seg-pop-ai").addEventListener("click", () => {
+        if (!(state.edition?.capabilities || {}).ai_translate) {
+          showProUpsell("AI 建议");
+          return;
+        }
+        suggestFromInspector();
+      });
+      $("seg-pop-review").addEventListener("click", async () => {
+        const segment = state.inspectSegment;
+        if (!segment) return;
+        await toggleReview(segment);
+        $("seg-pop-review").textContent = segment.reviewed ? "取消已审" : "标已审";
+      });
+      $("seg-pop-next").addEventListener("click", () => {
+        closeSegmentPopover();
+        focusNextUntranslated();
+      });
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest(".seg-popover") && !event.target.closest(".segment")) {
+          closeSegmentPopover();
+        }
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeSegmentPopover();
+      });
       document.querySelectorAll("#segment-filter button").forEach((button) => {
         button.addEventListener("click", () => {
           state.segmentFilter = button.dataset.filter || "all";
