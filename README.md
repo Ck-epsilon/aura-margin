@@ -33,6 +33,14 @@
 
 双击项目根目录的 `start.cmd`。它会启动服务并自动打开浏览器，关掉那个窗口就停止服务。
 
+想从桌面启动：跑一次
+
+```powershell
+pwsh -File scripts\create-shortcut.ps1
+```
+
+会在桌面生成「Aura Margin」快捷方式（带图标），双击效果与 start.cmd 相同。
+
 需要 Python 3.11+（开发用 3.13.2）。只有首次运行会创建 `.venv` 并装依赖。
 
 也可以手动启动：

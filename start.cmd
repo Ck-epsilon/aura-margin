@@ -1,4 +1,5 @@
 @echo off
+title Aura Margin
 setlocal
 cd /d "%~dp0backend"
 
