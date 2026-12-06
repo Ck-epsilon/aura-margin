@@ -11,7 +11,7 @@ from app.core.util import new_id, now_iso
 from app.mail.oauth import OAuthError, Pending, poll_device_code, request_device_code
 from app.mail.service import sync_inbox
 from app.mail.tokens import store_tokens
-from app.mail.transport import MailError, build_reply
+from app.mail.transport import ImapSmtpTransport, MailError, build_reply
 from app.store.db import Database
 from app.store.secrets import Secrets
 
@@ -205,9 +205,44 @@ def oauth_poll(payload: OAuthPoll, request: Request) -> dict:
     return {"ok": True}
 
 
+class MailTest(BaseModel):
+    email: str | None = Field(default=None, max_length=200)
+    provider: str | None = Field(default=None, max_length=20)
+    auth_kind: str | None = Field(default=None, max_length=20)
+    imap_host: str | None = Field(default=None, max_length=200)
+    imap_port: int | None = Field(default=None, ge=1, le=65535)
+    smtp_host: str | None = Field(default=None, max_length=200)
+    smtp_port: int | None = Field(default=None, ge=1, le=65535)
+    username: str | None = Field(default=None, max_length=200)
+    folder: str | None = Field(default=None, max_length=100)
+    password: str | None = Field(default=None, max_length=200)
+    client_id: str | None = Field(default=None, max_length=200)
+
+
 @router.post("/mail/test")
-def test_mail(request: Request) -> dict:
-    _account_row, transport = _transport(request)
+def test_mail(request: Request, payload: MailTest | None = None) -> dict:
+    """测试连接：可以带未保存的表单值，不必先保存。"""
+    db: Database = request.app.state.db
+    secrets: Secrets = request.app.state.secrets
+    saved = _account(db)
+
+    if payload is None or not (payload.email or payload.imap_host):
+        _account_row, transport = _transport(request)
+    else:
+        base = dict(saved) if saved else {"id": "preview", "auth_kind": "password"}
+        for key, value in payload.model_dump(exclude_none=True).items():
+            if key != "password":
+                base[key] = value
+        password = payload.password or (
+            secrets.get(_secret_key(base["id"])) if saved else ""
+        )
+        if base.get("auth_kind") == "oauth2":
+            if not saved or saved["id"] != base.get("id"):
+                return {"ok": False, "message": "OAuth2 账号需要先保存并完成授权，再测试"}
+            transport = request.app.state.mail_transport_factory(base)
+        else:
+            transport = ImapSmtpTransport(base, password)
+
     try:
         message = transport.test()
     except MailError as exc:

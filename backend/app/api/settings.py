@@ -4,8 +4,9 @@ from pydantic import BaseModel, Field
 from app.core.util import now_iso
 from app.documents import counting
 from app.llm.gateway import LlmError
-from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
-from app.core.edition import LABELS, capabilities
+from app.llm.service import SECRET_KEY, key_hint, read_config, write_config
+from app.core.edition import LABELS, capabilities, resolve
+from app.llm.gateway import LlmError, LlmGateway
 from app.llm.providers import all_providers, provider_for_base_url
 from app.llm.prompts import PRESETS as PROMPT_PRESETS
 from app.llm.thinking import clamp
@@ -16,6 +17,7 @@ from app.store.preferences import (
     read_mail_auto,
     read_prompt_config,
     read_translate_prefs,
+    write_edition_override,
     write_export_font,
     write_mail_auto,
     write_prompt_config,
@@ -61,6 +63,10 @@ class PromptUpdate(BaseModel):
     custom: str = Field(default="", max_length=2000)
 
 
+class EditionUpdate(BaseModel):
+    name: str = Field(default="standard", pattern="^(standard|pro)$")
+
+
 def _rules(db: Database) -> list[dict]:
     with db.session() as conn:
         rows = conn.execute(
@@ -88,12 +94,27 @@ def get_settings(request: Request) -> dict:
         "translate": read_translate_prefs(db),
         "prompt": read_prompt_config(db),
         "prompt_presets": PROMPT_PRESETS,
-        "edition": {
-            "name": request.app.state.settings.edition,
-            "label": LABELS.get(request.app.state.settings.edition, ""),
-            "capabilities": capabilities(request.app.state.settings.edition),
-        },
+        "edition": _edition_view(request),
     }
+
+
+def _edition_view(request: Request) -> dict:
+    db = request.app.state.db
+    edition = resolve(db, request.app.state.settings.edition)
+    return {
+        "name": edition,
+        "label": LABELS.get(edition, ""),
+        "capabilities": capabilities(edition),
+        "switchable": True,
+        "default": request.app.state.settings.edition,
+    }
+
+
+@router.put("/settings/edition")
+def update_edition(payload: EditionUpdate, request: Request) -> dict:
+    db = request.app.state.db
+    write_edition_override(db, payload.name)
+    return _edition_view(request)
 
 
 @router.get("/settings/prompt")
@@ -175,12 +196,44 @@ def update_llm(payload: LlmUpdate, request: Request) -> dict:
     return _llm_view(request)
 
 
+class LlmTest(BaseModel):
+    base_url: str | None = Field(default=None, max_length=300)
+    model: str | None = Field(default=None, max_length=120)
+    api_key: str | None = Field(default=None, max_length=200)
+    provider: str | None = Field(default=None, max_length=40)
+    thinking: str | None = Field(default=None, max_length=12)
+    reasoning_effort: str | None = Field(default=None, max_length=12)
+
+
 @router.post("/settings/llm/test")
-def test_llm(request: Request) -> dict:
+def test_llm(request: Request, payload: LlmTest | None = None) -> dict:
+    """测试连接：可以带未保存的表单值，不必先保存。"""
     db: Database = request.app.state.db
     secrets = request.app.state.secrets
+    config = read_config(db)
+
+    base_url = (payload.base_url if payload and payload.base_url else config["base_url"]).strip()
+    model = (payload.model if payload and payload.model else config["model"]).strip()
+    provider = (payload.provider if payload and payload.provider else config["provider"]) or provider_for_base_url(base_url)
+    thinking = payload.thinking if payload and payload.thinking else config["thinking"]
+    effort = (
+        payload.reasoning_effort
+        if payload and payload.reasoning_effort is not None
+        else config["reasoning_effort"]
+    )
+    api_key = (payload.api_key or "").strip() if payload else ""
+    if not api_key:
+        api_key = secrets.get(SECRET_KEY)
+
     try:
-        gateway = build_gateway(db, secrets)
+        gateway = LlmGateway(
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            provider=provider,
+            thinking=thinking,
+            reasoning_effort=effort,
+        )
         reply = gateway.chat(
             [{"role": "user", "content": "只回复两个字母：ok，不要任何其他内容。"}],
             temperature=0.0,

@@ -60,6 +60,20 @@ PROVIDERS = [
         "note": "",
     },
     {
+        "id": "anthropic",
+        "label": "Anthropic Claude",
+        "base_url": "https://api.anthropic.com",
+        "models": ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"],
+        "note": "走 Anthropic 原生 Messages 协议，地址不要带 /v1。",
+    },
+    {
+        "id": "xai",
+        "label": "xAI Grok",
+        "base_url": "https://api.x.ai/v1",
+        "models": ["grok-4", "grok-3"],
+        "note": "兼容 OpenAI 协议。",
+    },
+    {
         "id": "gemini",
         "label": "Google Gemini（OpenAI 兼容口）",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",

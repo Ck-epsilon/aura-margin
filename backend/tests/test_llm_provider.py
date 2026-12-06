@@ -183,13 +183,19 @@ class _FakeGateway:
 def test_connection_requires_exactly_ok(client: TestClient, monkeypatch) -> None:
     import app.api.settings as settings_api
 
-    monkeypatch.setattr(settings_api, "build_gateway", lambda db, secrets: _FakeGateway("ok"))
+    monkeypatch.setattr(
+        settings_api, "LlmGateway", lambda **kwargs: _FakeGateway("ok")
+    )
     assert client.post("/api/settings/llm/test").json()["ok"] is True
 
-    monkeypatch.setattr(settings_api, "build_gateway", lambda db, secrets: _FakeGateway("OK."))
+    monkeypatch.setattr(
+        settings_api, "LlmGateway", lambda **kwargs: _FakeGateway("OK.")
+    )
     assert client.post("/api/settings/llm/test").json()["ok"] is True
 
-    monkeypatch.setattr(settings_api, "build_gateway", lambda db, secrets: _FakeGateway("可用"))
+    monkeypatch.setattr(
+        settings_api, "LlmGateway", lambda **kwargs: _FakeGateway("可用")
+    )
     result = client.post("/api/settings/llm/test").json()
     assert result["ok"] is False
     assert "ok" in result["message"]

@@ -19,6 +19,8 @@ DEFAULT_TRANSLATE = {"context": 1}
 PROMPT_KEY = "translate.prompt"
 DEFAULT_PROMPT = {"preset": "general", "custom": ""}
 
+EDITION_KEY = "app.edition"
+
 SIZE_RANGE = (6.0, 48.0)
 
 
@@ -132,3 +134,23 @@ def write_prompt_config(db: Database, preset: str, custom: str) -> dict:
             (PROMPT_KEY, json.dumps(config, ensure_ascii=False), now_iso()),
         )
     return config
+
+
+def read_edition_override(db: Database) -> str:
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (EDITION_KEY,)).fetchone()
+    value = (row["value"].strip().lower() if row and row["value"] else "")
+    return value if value in {"standard", "pro"} else ""
+
+
+def write_edition_override(db: Database, name: str) -> str:
+    value = name.strip().lower()
+    if value not in {"standard", "pro"}:
+        raise ValueError("版本只能是 standard 或 pro")
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (EDITION_KEY, value, now_iso()),
+        )
+    return value

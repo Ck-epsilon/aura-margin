@@ -27,8 +27,15 @@ def capabilities(edition: str) -> dict:
     }
 
 
+def resolve(db, default: str) -> str:
+    """测试版允许在界面上切换：settings 表里的覆盖优先，其次才是启动参数。"""
+    from app.store.preferences import read_edition_override
+
+    return read_edition_override(db) or default
+
+
 def edition_of(request: Request) -> str:
-    return request.app.state.settings.edition
+    return resolve(request.app.state.db, request.app.state.settings.edition)
 
 
 def require_pro(request: Request, feature: str) -> None:

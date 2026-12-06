@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core.edition import edition_of
 from app.core.terms import contains_term
 from app.core.util import now_iso
 from app.llm.gateway import LANGUAGE_NAMES, LlmError
@@ -127,7 +128,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
                 job_text=row["prompt_text"] or "",
                 source_lang=row["source_lang"],
                 target_lang=row["target_lang"],
-                custom_allowed=request.app.state.settings.edition == "pro",
+                custom_allowed=edition_of(request) == "pro",
             ),
         )
     except LlmError as exc:
@@ -198,7 +199,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
         job_text=document["prompt_text"] or "",
         source_lang=document["source_lang"],
         target_lang=document["target_lang"],
-        custom_allowed=request.app.state.settings.edition == "pro",
+        custom_allowed=edition_of(request) == "pro",
     )
     for row, before, after in pending:
         try:
