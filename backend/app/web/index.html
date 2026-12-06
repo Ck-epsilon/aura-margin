@@ -8,13 +8,9 @@
 <script>
   (function () {
     try {
-      var choice = localStorage.getItem("aura.theme");
-      if (!localStorage.getItem("aura.theme.v2")) {
-        choice = "light";
-        localStorage.setItem("aura.theme", "light");
-        localStorage.setItem("aura.theme.v2", "1");
-      }
-      choice = choice || "system";
+      var choice = "light";
+      localStorage.setItem("aura.theme", "light");
+      localStorage.setItem("aura.theme.v2", "1");
       var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.dataset.theme = dark ? "dark" : "light";
       document.documentElement.dataset.choice = choice;
@@ -2467,6 +2463,7 @@
             el("div", { text: "把 .docx / .xlsx / .pptx / .pdf 拖进来，或先建一个任务。" })
           )
         );
+        renderJobBoard();
         return;
       }
       const rows = state.jobs.map((job) => el("div", {
@@ -2506,6 +2503,7 @@
         );
       }
       list.replaceChildren(...rows);
+      renderJobBoard();
     }
 
     function renderJobBoard() {
@@ -2975,7 +2973,8 @@
     async function adoptInspectorDraft() {
       const segment = state.inspectSegment;
       if (!segment || !state.inspectorDraft) return;
-      await saveSegment(segment, state.inspectorDraft);
+      const saved = await saveSegment(segment, state.inspectorDraft);
+      if (!saved) return;
       segment.target_text = state.inspectorDraft;
       renderSegments();
       const box = $("insp-draft");
@@ -3321,7 +3320,7 @@
     }
 
     async function saveSegment(segment, value) {
-      if (value === segment.target_text) return;
+      if (value === segment.target_text) return true;
       try {
         const updated = await api(`/api/segments/${segment.id}`, {
           method: "PATCH",
@@ -3340,15 +3339,17 @@
         scheduleCount();
         invalidateCheck();
         updateProgress();
+        return true;
       } catch (error) {
         if (error.status === 409 && error.detail && error.detail.current) {
           segment.target_text = error.detail.current.target_text;
           segment.updated_at = error.detail.current.updated_at;
           renderSegments();
           toast("这一段已在别处改过，已刷新成最新版本", "warn");
-          return;
+          return false;
         }
         toast(error.message, "error");
+        return false;
       }
     }
 
