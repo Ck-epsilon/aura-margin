@@ -861,7 +861,9 @@
           </div>
         </label>
         <label class="field"><span>只收这些发件人（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">只比对邮箱地址，例如 `a@b.com`；写信人显示名不参与匹配。</p>
         <label class="field"><span>关键词（逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">主题或正文里包含任意一个关键词才建单。</p>
         <label class="field">
           <span>来信默认语言对</span>
           <div class="row" style="align-items:center">
@@ -870,10 +872,11 @@
             <select id="mail-target-lang" style="flex:1"></select>
           </div>
         </label>
+        <p class="muted small" style="margin:-2px 0 8px">只用于「从邮件自动建出来的任务」的初始语言对；不会识别邮件语言，也不影响手动建的任务。</p>
         <div class="row">
           <button type="button" id="mail-save">保存</button>
           <button type="button" id="mail-test">测试</button>
-          <button type="button" id="mail-sync">收信</button>
+          <button type="button" id="mail-sync" title="立即读取收件箱最近的 20 封并建单">收信</button>
         </div>
         <div class="row" style="align-items:center">
           <label class="muted small" style="display:flex;gap:6px;align-items:center;flex:1">
@@ -882,6 +885,7 @@
           <input id="mail-auto-interval" type="number" min="1" max="1440" value="5" style="width:84px;flex:none" />
           <span class="muted small">分钟</span>
         </div>
+        <p class="muted small" style="margin:-2px 0 8px">「收信」立即读最近 20 封；自动收信每隔 N 分钟读最近 10 封。未勾选自动收信时，后台完全不连邮箱。</p>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
         </details>
       </section>
