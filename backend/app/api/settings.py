@@ -5,7 +5,8 @@ from app.core.util import now_iso
 from app.documents import counting
 from app.llm.gateway import LlmError
 from app.llm.service import SECRET_KEY, build_gateway, key_hint, read_config, write_config
-from app.llm.providers import PROVIDERS, provider_for_base_url
+from app.llm.providers import all_providers, provider_for_base_url
+from app.llm.thinking import clamp
 from app.store.db import Database
 from app.store.preferences import (
     SIZE_RANGE,
@@ -67,7 +68,7 @@ def get_settings(request: Request) -> dict:
         "default_rule_id": default,
         "export_font": read_export_font(db),
         "llm": _llm_view(request),
-        "llm_providers": PROVIDERS,
+        "llm_providers": all_providers(),
         "mail_auto": read_mail_auto(db),
     }
 
@@ -109,14 +110,15 @@ def update_llm(payload: LlmUpdate, request: Request) -> dict:
     provider = payload.provider.strip()
     if provider in {"", "custom"}:
         provider = provider_for_base_url(base_url)
+    thinking, reasoning_effort = clamp(provider, payload.thinking, payload.reasoning_effort)
     write_config(
         db,
         base_url=base_url,
         model=payload.model.strip(),
         temperature=payload.temperature,
         provider=provider,
-        thinking=payload.thinking,
-        reasoning_effort=payload.reasoning_effort,
+        thinking=thinking,
+        reasoning_effort=reasoning_effort,
     )
     if payload.api_key is not None:
         secrets.set(SECRET_KEY, payload.api_key.strip())

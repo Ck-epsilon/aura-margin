@@ -7,15 +7,40 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.llm.gateway import LlmError, LlmGateway
+from app.llm.thinking import clamp, payload
 
 
-def _gateway(
-    base_url: str,
-    *,
-    thinking: str = "auto",
-    effort: str = "",
-    body: dict | None = None,
-) -> LlmGateway:
+@pytest.mark.parametrize(
+    ("provider", "thinking", "effort", "expected"),
+    [
+        ("deepseek", "enabled", "high", {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}),
+        ("deepseek", "disabled", "high", {"thinking": {"type": "disabled"}}),
+        ("deepseek", "auto", "", {}),
+        ("zhipu", "disabled", "", {"thinking": {"type": "disabled"}}),
+        ("ark", "auto", "max", {"reasoning_effort": "max"}),
+        ("qwen", "disabled", "", {"enable_thinking": False}),
+        ("qwen", "enabled", "high", {"enable_thinking": True, "reasoning_effort": "high"}),
+        ("siliconflow", "enabled", "medium", {"enable_thinking": True, "reasoning_effort": "medium"}),
+        ("kimi", "auto", "high", {"reasoning_effort": "high"}),
+        ("openai", "auto", "medium", {"reasoning_effort": "medium"}),
+        ("openai", "disabled", "", {}),
+        ("gemini", "auto", "high", {"reasoning_effort": "high"}),
+        ("openrouter", "disabled", "", {"reasoning": {"enabled": False}}),
+        ("openrouter", "auto", "high", {"reasoning": {"effort": "high"}}),
+        ("custom", "enabled", "high", {}),
+    ],
+)
+def test_payload_matches_each_provider(provider, thinking, effort, expected) -> None:
+    assert payload(provider, thinking, effort) == expected
+
+
+def test_clamp_drops_unsupported_choices() -> None:
+    assert clamp("kimi", "disabled", "max") == ("auto", "max")
+    assert clamp("deepseek", "enabled", "medium") == ("enabled", "")
+    assert clamp("custom", "enabled", "high") == ("auto", "")
+
+
+def _gateway(provider: str, *, thinking: str = "auto", effort: str = "", body: dict | None = None) -> LlmGateway:
     def handler(request: httpx.Request) -> httpx.Response:
         if body is not None:
             body.clear()
@@ -26,45 +51,43 @@ def _gateway(
         )
 
     return LlmGateway(
-        base_url=base_url,
+        base_url="https://example.com/v1",
         api_key="k",
-        model="deepseek-flash",
+        model="m",
+        provider=provider,
         thinking=thinking,
         reasoning_effort=effort,
         transport=httpx.MockTransport(handler),
     )
 
 
-def test_default_follows_provider_without_forcing_thinking() -> None:
+def test_deepseek_request_carries_thinking_type() -> None:
     captured: dict = {}
-    gateway = _gateway("https://api.deepseek.com/v1", body=captured)
-    gateway.chat([{"role": "user", "content": "hi"}])
-    assert "thinking" not in captured
-    assert "reasoning_effort" not in captured
-
-
-def test_thinking_switch_and_effort() -> None:
-    captured: dict = {}
-    gateway = _gateway("https://api.deepseek.com/v1", thinking="enabled", effort="max", body=captured)
-    gateway.chat([{"role": "user", "content": "hi"}])
+    _gateway("deepseek", thinking="enabled", effort="max", body=captured).chat(
+        [{"role": "user", "content": "hi"}]
+    )
     assert captured["thinking"] == {"type": "enabled"}
     assert captured["reasoning_effort"] == "max"
 
 
-def test_effort_is_ignored_when_thinking_disabled() -> None:
+def test_default_sends_nothing() -> None:
     captured: dict = {}
-    gateway = _gateway("https://api.deepseek.com/v1", thinking="disabled", effort="high", body=captured)
-    gateway.chat([{"role": "user", "content": "hi"}])
-    assert captured["thinking"] == {"type": "disabled"}
-    assert "reasoning_effort" not in captured
-
-
-def test_other_hosts_do_not_get_thinking_params() -> None:
-    captured: dict = {}
-    gateway = _gateway("https://api.openai.com/v1", thinking="enabled", effort="high", body=captured)
-    gateway.chat([{"role": "user", "content": "hi"}])
+    _gateway("deepseek", body=captured).chat([{"role": "user", "content": "hi"}])
     assert "thinking" not in captured
     assert "reasoning_effort" not in captured
+
+
+def test_qwen_uses_enable_thinking() -> None:
+    captured: dict = {}
+    _gateway("qwen", thinking="disabled", body=captured).chat([{"role": "user", "content": "hi"}])
+    assert captured["enable_thinking"] is False
+    assert "thinking" not in captured
+
+
+def test_openrouter_uses_reasoning_object() -> None:
+    captured: dict = {}
+    _gateway("openrouter", effort="high", body=captured).chat([{"role": "user", "content": "hi"}])
+    assert captured["reasoning"] == {"effort": "high"}
 
 
 def test_empty_content_with_reasoning_explains_itself() -> None:
@@ -82,16 +105,42 @@ def test_empty_content_with_reasoning_explains_itself() -> None:
         )
 
     gateway = LlmGateway(
-        base_url="https://api.deepseek.com/v1",
+        base_url="https://example.com/v1",
         api_key="k",
-        model="deepseek-flash",
+        model="m",
+        provider="deepseek",
         transport=httpx.MockTransport(handler),
     )
     with pytest.raises(LlmError, match="思考"):
         gateway.chat([{"role": "user", "content": "hi"}])
 
 
-def test_settings_roundtrip_provider_thinking_and_effort(client: TestClient) -> None:
+def test_providers_expose_thinking_capabilities(client: TestClient) -> None:
+    providers = {item["id"]: item for item in client.get("/api/settings").json()["llm_providers"]}
+    assert providers["deepseek"]["thinking"]["switch"] is True
+    assert providers["deepseek"]["thinking"]["efforts"] == ["low", "high", "max"]
+    assert providers["kimi"]["thinking"]["switch"] is False
+    assert providers["gemini"]["thinking"]["efforts"] == ["low", "medium", "high"]
+    assert providers["custom"]["thinking"] is None
+
+
+def test_settings_clamps_unsupported_thinking(client: TestClient) -> None:
+    response = client.put(
+        "/api/settings/llm",
+        json={
+            "base_url": "https://api.moonshot.cn/v1",
+            "model": "kimi-k3.1-pro",
+            "provider": "kimi",
+            "thinking": "disabled",
+            "reasoning_effort": "max",
+        },
+    ).json()
+    assert response["provider"] == "kimi"
+    assert response["thinking"] == "auto"
+    assert response["reasoning_effort"] == "max"
+
+
+def test_settings_roundtrip_deepseek(client: TestClient) -> None:
     response = client.put(
         "/api/settings/llm",
         json={
@@ -101,16 +150,9 @@ def test_settings_roundtrip_provider_thinking_and_effort(client: TestClient) -> 
             "thinking": "enabled",
             "reasoning_effort": "high",
         },
-    )
-    assert response.status_code == 200, response.text
-    view = response.json()
-    assert view["provider"] == "deepseek"
-    assert view["thinking"] == "enabled"
-    assert view["reasoning_effort"] == "high"
-
-    providers = client.get("/api/settings").json()["llm_providers"]
-    assert any(item["id"] == "deepseek" for item in providers)
-    assert any(item["id"] == "qwen" for item in providers)
+    ).json()
+    assert response["thinking"] == "enabled"
+    assert response["reasoning_effort"] == "high"
 
 
 def test_provider_is_inferred_from_base_url(client: TestClient) -> None:

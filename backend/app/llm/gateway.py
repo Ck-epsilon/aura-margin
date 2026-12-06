@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import httpx
 
+from app.llm.thinking import capability, payload as payload_for
+
 
 class LlmError(Exception):
     """给用户看的大白话错误。"""
@@ -16,6 +18,7 @@ class LlmGateway:
         base_url: str,
         api_key: str,
         model: str,
+        provider: str = "",
         thinking: str = "auto",
         reasoning_effort: str = "",
         timeout: float = 120.0,
@@ -24,10 +27,9 @@ class LlmGateway:
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
         self.model = model or ""
+        self.provider = provider or ""
         self.thinking = thinking if thinking in {"auto", "enabled", "disabled"} else "auto"
-        self.reasoning_effort = (
-            reasoning_effort if reasoning_effort in {"low", "high", "max"} else ""
-        )
+        self.reasoning_effort = reasoning_effort or ""
         self.timeout = timeout
         self._transport = transport
 
@@ -38,12 +40,9 @@ class LlmGateway:
         return self.base_url + "/chat/completions"
 
     @property
-    def supports_thinking(self) -> bool:
-        """目前只有 DeepSeek 官方接口需要显式关掉思考模式。"""
-        from urllib.parse import urlparse
-
-        host = urlparse(self.base_url).hostname or ""
-        return host == "deepseek.com" or host.endswith(".deepseek.com")
+    def may_think(self) -> bool:
+        """这家支持思考参数，而且没被明确关掉——翻译时据此放宽输出上限。"""
+        return capability(self.provider) is not None and self.thinking != "disabled"
 
     def chat(self, messages: list[dict], *, temperature: float = 0.2, max_tokens: int = 4000) -> str:
         if not self.base_url:
@@ -59,11 +58,8 @@ class LlmGateway:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-        if self.supports_thinking:
-            if self.thinking != "auto":
-                payload["thinking"] = {"type": self.thinking}
-            if self.reasoning_effort and self.thinking != "disabled":
-                payload["reasoning_effort"] = self.reasoning_effort
+        if capability(self.provider) is not None:
+            payload.update(payload_for(self.provider, self.thinking, self.reasoning_effort))
         try:
             with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
                 response = client.post(self.endpoint, json=payload, headers=headers)

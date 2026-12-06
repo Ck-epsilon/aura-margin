@@ -511,20 +511,11 @@
         </label>
         <label class="field" id="llm-thinking-field">
           <span>思考模式</span>
-          <select id="llm-thinking">
-            <option value="auto">跟随供应商默认</option>
-            <option value="enabled">开启</option>
-            <option value="disabled">关闭</option>
-          </select>
+          <select id="llm-thinking"></select>
         </label>
         <label class="field" id="llm-effort-field">
           <span>思考强度</span>
-          <select id="llm-effort">
-            <option value="">跟随默认</option>
-            <option value="low">low（快）</option>
-            <option value="high">high</option>
-            <option value="max">max（最慢最稳）</option>
-          </select>
+          <select id="llm-effort"></select>
         </label>
         <p class="muted small" id="llm-provider-note" style="margin:8px 0 0"></p>
         <div class="row">
@@ -822,7 +813,7 @@
       format: "格式",
       document: "文档",
     };
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [] };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" } };
 
     const $ = (id) => document.getElementById(id);
 
@@ -910,12 +901,14 @@
         data.llm && data.llm.has_key ? `已保存 ${data.llm.key_hint}，留空不改` : "粘贴 API Key";
 
       state.llmProviders = data.llm_providers || [];
+      state.llmPrefs = {
+        thinking: (data.llm && data.llm.thinking) || "auto",
+        effort: (data.llm && data.llm.reasoning_effort) || "",
+      };
       $("llm-provider").replaceChildren(
         ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
       );
       $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
-      $("llm-thinking").value = (data.llm && data.llm.thinking) || "auto";
-      $("llm-effort").value = (data.llm && data.llm.reasoning_effort) || "";
       syncLlmProvider(false);
 
       state.pricingRules = await api("/api/pricing-rules");
@@ -1580,16 +1573,40 @@
     function syncLlmProvider(applyDefaults) {
       const provider = state.llmProviders.find((item) => item.id === $("llm-provider").value);
       if (!provider) return;
+      const caps = provider.thinking || null;
+
       $("llm-model-options").replaceChildren(
         ...(provider.models || []).map((name) => el("option", { value: name }))
       );
-      $("llm-provider-note").textContent = provider.note || "";
-      $("llm-thinking-field").hidden = !provider.thinking;
-      $("llm-effort-field").hidden = !provider.thinking;
-      if (!provider.thinking) {
-        $("llm-thinking").value = "auto";
-        $("llm-effort").value = "";
-      }
+
+      $("llm-thinking-field").hidden = !caps;
+      $("llm-effort-field").hidden = !caps || !(caps.efforts || []).length;
+      $("llm-thinking").replaceChildren(
+        el("option", { value: "auto", text: "跟随供应商默认" }),
+        ...(caps && caps.switch
+          ? [
+              el("option", { value: "enabled", text: "开启" }),
+              el("option", { value: "disabled", text: "关闭" }),
+            ]
+          : [])
+      );
+      $("llm-effort").replaceChildren(
+        el("option", { value: "", text: "跟随默认" }),
+        ...((caps && caps.efforts) || []).map((value) => el("option", { value, text: value }))
+      );
+
+      const wantedThinking = applyDefaults ? "auto" : state.llmPrefs.thinking;
+      const wantedEffort = applyDefaults ? "" : state.llmPrefs.effort;
+      $("llm-thinking").value =
+        caps && caps.switch && ["enabled", "disabled"].includes(wantedThinking)
+          ? wantedThinking
+          : "auto";
+      $("llm-effort").value =
+        caps && (caps.efforts || []).includes(wantedEffort) ? wantedEffort : "";
+
+      const notes = [provider.note, caps && caps.note].filter(Boolean);
+      $("llm-provider-note").textContent = notes.join(" ");
+
       if (applyDefaults) {
         if (provider.base_url) $("llm-base").value = provider.base_url;
         if (provider.models && provider.models.length) {
@@ -1597,6 +1614,10 @@
         }
         $("llm-model").placeholder = (provider.models && provider.models[0]) || "";
       }
+      state.llmPrefs = {
+        thinking: $("llm-thinking").value,
+        effort: $("llm-effort").value,
+      };
     }
 
     async function saveLlm() {

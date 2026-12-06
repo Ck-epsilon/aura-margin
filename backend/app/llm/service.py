@@ -47,7 +47,9 @@ def read_config(db: Database) -> dict:
             thinking = "enabled" if thinking else "auto"
         config["thinking"] = thinking if thinking in {"auto", "enabled", "disabled"} else "auto"
         effort = str(data.get("reasoning_effort") or "")
-        config["reasoning_effort"] = effort if effort in {"low", "high", "max"} else ""
+        config["reasoning_effort"] = (
+            effort if effort in {"minimal", "low", "medium", "high", "max"} else ""
+        )
     return config
 
 
@@ -97,6 +99,7 @@ def build_gateway(db: Database, secrets: Secrets) -> LlmGateway:
         base_url=config["base_url"],
         api_key=secrets.get(SECRET_KEY),
         model=config["model"],
+        provider=config["provider"],
         thinking=config["thinking"],
         reasoning_effort=config["reasoning_effort"],
     )
@@ -168,10 +171,7 @@ def translate_text(
         return row["response"], True
 
     # 思考模式会先花掉一部分输出额度，翻译时留足余量
-    thinking_on = getattr(gateway, "supports_thinking", False) and getattr(
-        gateway, "thinking", "auto"
-    ) != "disabled"
-    max_tokens = 8000 if thinking_on else 4000
+    max_tokens = 8000 if getattr(gateway, "may_think", False) else 4000
     text = gateway.chat(messages, temperature=temperature, max_tokens=max_tokens)
     with db.session() as conn:
         conn.execute(

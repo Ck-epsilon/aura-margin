@@ -1,10 +1,13 @@
 """常用模型供应商预设。
 
 只负责把接口地址和几个常见模型名填进表单；模型名可以随时手改，
-因为各家改名的速度比这份清单快。
+因为各家改名的速度比这份清单快。thinking 字段说明这家支持什么思考参数，
+具体怎么发由 app/llm/thinking.py 决定。
 """
 
 from __future__ import annotations
+
+from app.llm.thinking import CAPABILITIES
 
 PROVIDERS = [
     {
@@ -12,71 +15,62 @@ PROVIDERS = [
         "label": "DeepSeek 深度求索",
         "base_url": "https://api.deepseek.com/v1",
         "models": ["deepseek-flash", "deepseek-v4-pro"],
-        "thinking": True,
-        "note": "官方默认开思考模式（强度 high）。想更快或更省，可在这里调低或关闭。",
+        "note": "",
     },
     {
         "id": "qwen",
         "label": "阿里云百炼（通义千问）",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "models": ["qwen-max", "qwen-plus", "qwen-turbo"],
-        "thinking": False,
+        "models": ["qwen4-max", "qwen3.8-max", "qwen-plus"],
         "note": "",
     },
     {
         "id": "kimi",
         "label": "月之暗面 Kimi",
         "base_url": "https://api.moonshot.cn/v1",
-        "models": ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
-        "thinking": False,
+        "models": ["kimi-k3.1-pro", "kimi-k3", "moonshot-v1-128k"],
         "note": "",
     },
     {
         "id": "zhipu",
         "label": "智谱 GLM",
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "models": ["glm-4-plus", "glm-4-air", "glm-4-flash"],
-        "thinking": False,
+        "models": ["glm-5.3", "glm-4.7", "glm-4.6"],
         "note": "",
-    },
-    {
-        "id": "siliconflow",
-        "label": "硅基流动 SiliconFlow",
-        "base_url": "https://api.siliconflow.cn/v1",
-        "models": ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-72B-Instruct"],
-        "thinking": False,
-        "note": "模型名带厂商前缀，照抄即可。",
     },
     {
         "id": "ark",
         "label": "火山方舟（豆包）",
         "base_url": "https://ark.cn-beijing.volces.com/api/v3",
-        "models": ["doubao-pro-32k", "doubao-lite-32k"],
-        "thinking": False,
+        "models": ["doubao-seed-1-6", "doubao-pro-32k"],
         "note": "模型名通常要填控制台里的接入点 ID。",
+    },
+    {
+        "id": "siliconflow",
+        "label": "硅基流动 SiliconFlow",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "models": ["deepseek-ai/DeepSeek-V4-Flash", "zai-org/GLM-5.2"],
+        "note": "模型名带厂商前缀，照抄即可。",
     },
     {
         "id": "openai",
         "label": "OpenAI",
         "base_url": "https://api.openai.com/v1",
-        "models": ["gpt-4o-mini", "gpt-4o"],
-        "thinking": False,
+        "models": ["gpt-5", "gpt-4o-mini"],
         "note": "",
     },
     {
         "id": "gemini",
         "label": "Google Gemini（OpenAI 兼容口）",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "models": ["gemini-2.0-flash", "gemini-1.5-pro"],
-        "thinking": False,
+        "models": ["gemini-3-flash", "gemini-2.5-pro"],
         "note": "",
     },
     {
         "id": "openrouter",
         "label": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
-        "models": ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
-        "thinking": False,
+        "models": ["openai/gpt-5", "anthropic/claude-sonnet-4"],
         "note": "",
     },
     {
@@ -84,16 +78,23 @@ PROVIDERS = [
         "label": "自定义 / 其他 OpenAI 兼容服务",
         "base_url": "",
         "models": [],
-        "thinking": False,
-        "note": "只要兼容 Chat Completions 就能接。",
+        "note": "只要兼容 Chat Completions 就能接。思考参数不会自动发送。",
     },
 ]
+
+
+def _with_capability(provider: dict) -> dict:
+    return {**provider, "thinking": CAPABILITIES.get(provider["id"])}
+
+
+def all_providers() -> list[dict]:
+    return [_with_capability(provider) for provider in PROVIDERS]
 
 
 def provider_by_id(provider_id: str) -> dict | None:
     for provider in PROVIDERS:
         if provider["id"] == provider_id:
-            return provider
+            return _with_capability(provider)
     return None
 
 
