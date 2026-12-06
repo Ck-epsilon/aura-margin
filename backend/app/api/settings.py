@@ -24,7 +24,8 @@ class LlmUpdate(BaseModel):
     api_key: str | None = Field(default=None, max_length=200)
     temperature: float = Field(default=0.2, ge=0, le=1.5)
     provider: str = Field(default="custom", max_length=40)
-    thinking: bool = False
+    thinking: str = Field(default="auto", max_length=12)
+    reasoning_effort: str = Field(default="", max_length=12)
 
 
 class RuleUpdate(BaseModel):
@@ -94,6 +95,7 @@ def _llm_view(request: Request) -> dict:
         "temperature": config["temperature"],
         "provider": config["provider"],
         "thinking": config["thinking"],
+        "reasoning_effort": config["reasoning_effort"],
         "has_key": bool(key),
         "key_hint": key_hint(key),
     }
@@ -114,6 +116,7 @@ def update_llm(payload: LlmUpdate, request: Request) -> dict:
         temperature=payload.temperature,
         provider=provider,
         thinking=payload.thinking,
+        reasoning_effort=payload.reasoning_effort,
     )
     if payload.api_key is not None:
         secrets.set(SECRET_KEY, payload.api_key.strip())
@@ -127,13 +130,19 @@ def test_llm(request: Request) -> dict:
     try:
         gateway = build_gateway(db, secrets)
         reply = gateway.chat(
-            [{"role": "user", "content": "只回复两个字：可用"}],
+            [{"role": "user", "content": "只回复两个字母：ok，不要任何其他内容。"}],
             temperature=0.0,
-            max_tokens=64,
+            max_tokens=256,
         )
     except LlmError as exc:
         return {"ok": False, "message": str(exc)}
-    return {"ok": True, "message": f"连上了：{reply[:40]}"}
+    cleaned = reply.strip().strip("。.!！,，").lower()
+    if cleaned != "ok":
+        return {
+            "ok": False,
+            "message": f"模型没有按要求只返回 ok，而是：{reply[:80]}",
+        }
+    return {"ok": True, "message": "连上了，模型只返回了 ok"}
 
 
 @router.put("/settings/export-font")

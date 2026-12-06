@@ -21,7 +21,14 @@ SECRET_KEY = "llm_api_key"
 def read_config(db: Database) -> dict:
     with db.session() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (CONFIG_KEY,)).fetchone()
-    config = {"base_url": "", "model": "", "temperature": 0.2, "provider": "custom", "thinking": False}
+    config = {
+        "base_url": "",
+        "model": "",
+        "temperature": 0.2,
+        "provider": "custom",
+        "thinking": "auto",
+        "reasoning_effort": "",
+    }
     if row is not None:
         try:
             data = json.loads(row["value"])
@@ -35,7 +42,12 @@ def read_config(db: Database) -> dict:
             config["temperature"] = 0.2
         provider = str(data.get("provider") or "")
         config["provider"] = provider or provider_for_base_url(config["base_url"])
-        config["thinking"] = bool(data.get("thinking", False))
+        thinking = data.get("thinking", "auto")
+        if isinstance(thinking, bool):
+            thinking = "enabled" if thinking else "auto"
+        config["thinking"] = thinking if thinking in {"auto", "enabled", "disabled"} else "auto"
+        effort = str(data.get("reasoning_effort") or "")
+        config["reasoning_effort"] = effort if effort in {"low", "high", "max"} else ""
     return config
 
 
@@ -46,7 +58,8 @@ def write_config(
     model: str,
     temperature: float,
     provider: str = "custom",
-    thinking: bool = False,
+    thinking: str = "auto",
+    reasoning_effort: str = "",
 ) -> dict:
     value = json.dumps(
         {
@@ -55,6 +68,7 @@ def write_config(
             "temperature": temperature,
             "provider": provider,
             "thinking": thinking,
+            "reasoning_effort": reasoning_effort,
         },
         ensure_ascii=False,
     )
@@ -84,6 +98,7 @@ def build_gateway(db: Database, secrets: Secrets) -> LlmGateway:
         api_key=secrets.get(SECRET_KEY),
         model=config["model"],
         thinking=config["thinking"],
+        reasoning_effort=config["reasoning_effort"],
     )
 
 
@@ -152,7 +167,12 @@ def translate_text(
     if row is not None:
         return row["response"], True
 
-    text = gateway.chat(messages, temperature=temperature)
+    # 思考模式会先花掉一部分输出额度，翻译时留足余量
+    thinking_on = getattr(gateway, "supports_thinking", False) and getattr(
+        gateway, "thinking", "auto"
+    ) != "disabled"
+    max_tokens = 8000 if thinking_on else 4000
+    text = gateway.chat(messages, temperature=temperature, max_tokens=max_tokens)
     with db.session() as conn:
         conn.execute(
             "INSERT INTO llm_cache (key, response, created_at) VALUES (?, ?, ?)"

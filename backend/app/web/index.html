@@ -510,7 +510,21 @@
           <input id="llm-key" type="password" placeholder="粘贴 API Key" maxlength="200" />
         </label>
         <label class="field" id="llm-thinking-field">
-          <span><input type="checkbox" id="llm-thinking" style="width:auto" /> 思考模式（翻译建议关掉）</span>
+          <span>思考模式</span>
+          <select id="llm-thinking">
+            <option value="auto">跟随供应商默认</option>
+            <option value="enabled">开启</option>
+            <option value="disabled">关闭</option>
+          </select>
+        </label>
+        <label class="field" id="llm-effort-field">
+          <span>思考强度</span>
+          <select id="llm-effort">
+            <option value="">跟随默认</option>
+            <option value="low">low（快）</option>
+            <option value="high">high</option>
+            <option value="max">max（最慢最稳）</option>
+          </select>
         </label>
         <p class="muted small" id="llm-provider-note" style="margin:8px 0 0"></p>
         <div class="row">
@@ -900,7 +914,8 @@
         ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
       );
       $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
-      $("llm-thinking").checked = Boolean(data.llm && data.llm.thinking);
+      $("llm-thinking").value = (data.llm && data.llm.thinking) || "auto";
+      $("llm-effort").value = (data.llm && data.llm.reasoning_effort) || "";
       syncLlmProvider(false);
 
       state.pricingRules = await api("/api/pricing-rules");
@@ -1570,8 +1585,10 @@
       );
       $("llm-provider-note").textContent = provider.note || "";
       $("llm-thinking-field").hidden = !provider.thinking;
+      $("llm-effort-field").hidden = !provider.thinking;
       if (!provider.thinking) {
-        $("llm-thinking").checked = false;
+        $("llm-thinking").value = "auto";
+        $("llm-effort").value = "";
       }
       if (applyDefaults) {
         if (provider.base_url) $("llm-base").value = provider.base_url;
@@ -1587,7 +1604,8 @@
         base_url: $("llm-base").value.trim(),
         model: $("llm-model").value.trim(),
         provider: $("llm-provider").value,
-        thinking: $("llm-thinking").checked,
+        thinking: $("llm-thinking").value,
+        reasoning_effort: $("llm-effort").value,
         api_key: $("llm-key").value ? $("llm-key").value.trim() : null,
       };
       try {
