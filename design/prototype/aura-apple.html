@@ -115,11 +115,40 @@
 
   /* sidebar */
   .sidebar {
-    width: 268px; flex: none; padding: 16px 12px; display: flex; flex-direction: column; gap: 8px;
+    width: 268px; flex: none; padding: 16px 12px;
+    transition: width .45s cubic-bezier(.16, 1, .3, 1), padding .45s cubic-bezier(.16, 1, .3, 1); display: flex; flex-direction: column; gap: 8px;
     background: rgba(255, 255, 255, .26);
     border-right: 1px solid rgba(255, 255, 255, .5);
   }
-  .side-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 4px; }
+  .side-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 4px; gap: 6px; }
+  .collapse-btn {
+    margin-left: auto; width: 22px; height: 22px; border-radius: 6px; border: 0;
+    background: transparent; color: var(--subtle); font: 500 13px/1 var(--font);
+    display: grid; place-items: center; transition: background .18s, color .18s;
+  }
+  .collapse-btn:hover { background: rgba(0, 0, 0, .06); color: var(--ink); }
+  .rail-top { display: none; flex-direction: column; align-items: center; gap: 8px; }
+  .rail-btn {
+    width: 38px; height: 38px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, .7);
+    background: rgba(255, 255, 255, .55); color: var(--muted); display: grid; place-items: center;
+    font: 500 15px/1 var(--font); box-shadow: 0 2px 6px rgba(20, 26, 40, .06);
+  }
+  .window.collapsed .sidebar { width: 64px; padding: 16px 8px; }
+  .window.collapsed .side-head { display: none; }
+  .window.collapsed .rail-top { display: flex; }
+  .window.collapsed .new-task {
+    width: 40px; height: 40px; margin: 0 auto 8px; padding: 0; font-size: 0; border-radius: 12px;
+  }
+  .window.collapsed .new-task::before { content: "＋"; font-size: 18px; }
+  .window.collapsed .job-list { align-items: center; }
+  .window.collapsed .job { display: none; }
+  .window.collapsed .job.active {
+    display: flex; width: 40px; padding: 10px; align-items: center; justify-content: center;
+  }
+  .window.collapsed .job.active .t { font-size: 0; justify-content: center; }
+  .window.collapsed .job.active .t i { width: 8px; height: 8px; }
+  .window.collapsed .job.active .m { display: none; }
+  .window.collapsed .main { padding-left: 16px; }
   .side-head b { font: 600 11px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--subtle); }
   .side-head span { font: 11px/1 var(--mono); color: var(--subtle); }
   .new-task {
@@ -151,6 +180,7 @@
   /* main */
   .main { flex: 1; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
   .docbar { display: flex; align-items: flex-start; gap: 14px; padding: 2px 4px 0; }
+  .btn.tinted { background: rgba(0, 113, 227, .1); border-color: rgba(0, 113, 227, .22); color: var(--accent); }
   .doc-h1 { font: 600 26px/1.2 var(--font); letter-spacing: -.02em; }
   .doc-sub { margin-top: 4px; display: flex; gap: 8px; align-items: center; font: 12px/1 var(--font); color: var(--subtle); }
   .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
@@ -229,7 +259,11 @@
   }
   .seg .no { font: 10.5px/1.8 var(--mono); color: #b0b0b5; }
   .seg .src { font: 13.5px/1.8 var(--font); color: #4b4b50; }
-  .seg .tgt { font: 13.5px/1.85 var(--font); color: var(--ink); min-height: 24px; }
+  .seg .tgt { font: 13.5px/1.85 var(--font); color: var(--ink); min-height: 24px; outline: none; border-radius: 4px; }
+  .seg .tgt:focus { background: rgba(0, 113, 227, .06); box-shadow: 0 0 0 2px rgba(0, 113, 227, .16); }
+  .seg-tools { position: absolute; right: 8px; top: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .16s; }
+  .seg:hover .seg-tools, .seg.active .seg-tools { opacity: 1; }
+  .seg-tools .mini { height: 24px; padding: 0 8px; font-size: 10.5px; }
   .seg .tgt.empty { color: #b4b4b9; }
   .seg .tgt.shimmer {
     color: transparent; border-radius: 6px;
@@ -478,7 +512,10 @@
 
     <div class="body">
       <div class="sidebar">
-        <div class="side-head"><b>任务</b><span>04 / 12</span></div>
+        <div class="rail-top">
+          <button class="rail-btn" id="expand-btn" title="展开侧栏 (⌘\)">⟩</button>
+        </div>
+        <div class="side-head"><b>任务</b><span>04 / 12</span><button class="collapse-btn" id="collapse-btn" title="收起侧栏 (⌘\)">⟨</button></div>
         <div class="new-task">＋ 新建任务</div>
         <div class="job-list">
           <div class="job active" style="--i:0"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 68%</div></div>
@@ -497,9 +534,9 @@
           </div>
           <div class="actions">
             <button class="btn">导入</button>
-            <button class="btn" id="ai-btn">AI 翻译</button>
+            <button class="btn primary" id="ai-btn">✦ AI 翻译</button>
             <button class="btn">交稿检查</button>
-            <button class="btn primary">导出</button>
+            <button class="btn tinted">导出</button>
           </div>
         </div>
 
@@ -528,11 +565,11 @@
             </div>
             <div class="page">
               <div class="page-label">译文</div>
-              <div class="seg active"><div class="no">01</div><div class="tgt">供应商服务协议</div></div>
-              <div class="seg"><div class="no">02</div><div class="tgt">本供应商服务协议（以下简称“本协议”）于 <span class="inl">12 March 2026</span> 由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司（注册地址为上海市黄浦区中山东一路 12 号 8 楼，以下简称“客户”）签订。</div></div>
-              <div class="seg"><div class="no">03</div><div class="tgt">1. 服务范围</div></div>
-              <div class="seg"><div class="no">04</div><div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div></div>
-              <div class="seg"><div class="no">05</div><div class="tgt empty">点此输入译文，或让 AI 起草…</div></div>
+              <div class="seg active"><div class="no">01</div><div class="tgt" contenteditable="true" spellcheck="false">供应商服务协议</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
+              <div class="seg"><div class="no">02</div><div class="tgt" contenteditable="true" spellcheck="false">本供应商服务协议（以下简称“本协议”）于 <span class="inl">12 March 2026</span> 由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司（注册地址为上海市黄浦区中山东一路 12 号 8 楼，以下简称“客户”）签订。</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
+              <div class="seg"><div class="no">03</div><div class="tgt" contenteditable="true" spellcheck="false">1. 服务范围</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
+              <div class="seg"><div class="no">04</div><div class="tgt" contenteditable="true" spellcheck="false">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
+              <div class="seg"><div class="no">05</div><div class="tgt empty" contenteditable="true" spellcheck="false">点此输入译文，或让 AI 起草…</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
             </div>
           </div>
         </div>
@@ -733,7 +770,10 @@
     </div>
     <div class="body">
       <div class="sidebar">
-        <div class="side-head"><b>任务</b><span>04 / 12</span></div>
+        <div class="rail-top">
+          <button class="rail-btn" id="expand-btn" title="展开侧栏 (⌘\)">⟩</button>
+        </div>
+        <div class="side-head"><b>任务</b><span>04 / 12</span><button class="collapse-btn" id="collapse-btn" title="收起侧栏 (⌘\)">⟨</button></div>
         <div class="new-task">＋ 新建任务</div>
         <div class="job-list">
           <div class="job active"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 100%</div></div>
@@ -762,10 +802,10 @@
             </div>
             <div class="page">
               <div class="page-label">译文</div>
-              <div class="seg active"><div class="no">01</div><div class="tgt">供应商服务协议</div></div>
+              <div class="seg active"><div class="no">01</div><div class="tgt" contenteditable="true" spellcheck="false">供应商服务协议</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
               <div class="seg"><div class="no">02</div><div class="tgt">本供应商服务协议（以下简称“本协议”）于 2026 年 3 月 12 日由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司…</div></div>
-              <div class="seg"><div class="no">03</div><div class="tgt">1. 服务范围</div></div>
-              <div class="seg"><div class="no">04</div><div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div></div>
+              <div class="seg"><div class="no">03</div><div class="tgt" contenteditable="true" spellcheck="false">1. 服务范围</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
+              <div class="seg"><div class="no">04</div><div class="tgt" contenteditable="true" spellcheck="false">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div><div class="seg-tools"><button class="mini" data-ai>✦ AI 译</button><button class="mini" data-review>审</button></div></div>
             </div>
           </div>
         </div>
@@ -852,18 +892,9 @@
     btn.addEventListener("click", () => {
       const row = [...document.querySelectorAll(".page .seg")].find((r) => r.querySelector(".tgt.empty"));
       if (!row) { toast("这一段已经有了"); return; }
-      const target = row.querySelector(".tgt");
-      row.classList.add("active");
-      target.classList.remove("empty");
-      target.classList.add("shimmer");
-      target.textContent = "";
       btn.disabled = true;
-      setTimeout(() => {
-        target.classList.remove("shimmer");
-        target.textContent = "本协议项下服务包括产品手册的英译中翻译。";
-        btn.disabled = false;
-        toast("AI 译好 · 命中老底 1 条");
-      }, 1100);
+      translateRow(row);
+      setTimeout(() => { btn.disabled = false; }, 1200);
     });
   }
 
@@ -903,8 +934,57 @@
     });
   }
 
+  // 侧栏收起 / 展开
+  function initCollapse() {
+    const win = $("work-window");
+    if (!win) return;
+    $("collapse-btn")?.addEventListener("click", () => win.classList.add("collapsed"));
+    $("expand-btn")?.addEventListener("click", () => win.classList.remove("collapsed"));
+    document.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
+        event.preventDefault();
+        win.classList.toggle("collapsed");
+      }
+    });
+  }
+
+  // 行内操作：让按钮出现在目光所在的位置
+  function initInlineTools() {
+    document.querySelectorAll("[data-ai]").forEach((btn) => {
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const row = btn.closest(".seg");
+        if (row) translateRow(row);
+      });
+    });
+    document.querySelectorAll("[data-review]").forEach((btn) => {
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        btn.textContent = btn.textContent === "审" ? "✓ 已审" : "审";
+        toast("已标记审校状态");
+      });
+    });
+  }
+
+  function translateRow(row) {
+    const target = row.querySelector(".tgt");
+    if (!target) return;
+    row.classList.add("active");
+    target.classList.remove("empty");
+    target.classList.add("shimmer");
+    target.textContent = "";
+    setTimeout(() => {
+      target.classList.remove("shimmer");
+      target.textContent = "本协议项下服务包括产品手册的英译中翻译。";
+      row.classList.remove("active");
+      toast("AI 译好 · 命中老底 1 条");
+    }, 1100);
+  }
+
   animateProgress();
   document.querySelectorAll(".segmented").forEach(initSegmented);
+  initCollapse();
+  initInlineTools();
   initTabs();
   initAI();
   animateRings();

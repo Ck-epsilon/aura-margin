@@ -32,6 +32,13 @@ const jobs = [
       const el = await page.$("#screen-" + name);
       await el.screenshot({ path: path.join(root, name + job.suffix + ".png") });
     }
+    if (job.file === "aura-apple.html") {
+      await page.click("#collapse-btn");
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const el = await page.$("#screen-work");
+      await el.screenshot({ path: path.join(root, "work-apple-collapsed.png") });
+      await page.click("#expand-btn");
+    }
   }
   console.log("shots ok");
   await browser.close();
