@@ -59,17 +59,40 @@ const puppeteer = require("puppeteer-core");
   await page.evaluate(() => document.getElementById("shortcuts-close").click());
   await page.screenshot({ path: process.argv[3] || "ui-verify.png" });
 
+  await page.evaluate(() => {
+    document.querySelector("details.advanced").open = true;
+    document.getElementById("mail-config").open = true;
+    const select = document.getElementById("mail-provider");
+    select.value = "outlook";
+    select.dispatchEvent(new Event("change"));
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  await page.evaluate(() => document.getElementById("mail-register-state").click());
+  const mail = await page.evaluate(() => {
+    const dialog = document.getElementById("register-dialog");
+    const clientId = document.getElementById("mail-client-id");
+    return {
+      dialogOpen: dialog.open,
+      clientIdInsideDialog: dialog.contains(clientId),
+      staleOauthButton: Boolean(document.getElementById("oauth-start")),
+    };
+  });
+  await page.screenshot({ path: process.argv[4] || "ui-verify-dialog.png" });
+
   const result = {
     jobs: { shown, hasMore, afterMore },
     docbarRows,
     preview,
     shortcutsOpen,
+    mail,
     errors,
     pass:
       shown === 2 && hasMore && afterMore === 4 &&
       docbarRows <= 10 &&
       preview.columns === 2 && preview.pairs > 0 && preview.columnTops === 0 &&
-      shortcutsOpen && errors.length === 0,
+      shortcutsOpen &&
+      mail.dialogOpen && mail.clientIdInsideDialog && !mail.staleOauthButton &&
+      errors.length === 0,
   };
   console.log(JSON.stringify(result, null, 2));
   await browser.close();

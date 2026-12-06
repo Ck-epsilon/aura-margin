@@ -848,7 +848,6 @@
         </div>
         <label class="field"><span>邮箱地址</span><input id="mail-email" placeholder="you@qq.com" maxlength="200" /></label>
         <label class="field"><span>授权码 / 应用专用密码</span><input id="mail-password" type="password" placeholder="留空表示不修改" maxlength="200" /></label>
-        <label class="field"><span>客户端 ID（Outlook 用）</span><input id="mail-client-id" maxlength="200" placeholder="Azure 应用注册里的客户端 ID" /></label>
         <label class="field"><span>IMAP</span>
           <div class="row">
             <input id="mail-imap" placeholder="imap.qq.com" />
@@ -883,10 +882,6 @@
           <input id="mail-auto-interval" type="number" min="1" max="1440" value="5" style="width:84px;flex:none" />
           <span class="muted small">分钟</span>
         </div>
-        <div class="row">
-          <button type="button" id="oauth-start">用微软账号登录</button>
-        </div>
-        <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
         </details>
       </section>
@@ -1227,14 +1222,19 @@
     <h3 style="margin:0 0 10px">微软应用注册</h3>
     <p class="muted small" style="margin:0 0 10px">
       Outlook / Microsoft 365 收发信需要先在 Azure 注册一个允许公共客户端的应用，
-      把客户端 ID 填到邮箱设置的「客户端 ID」里，再点「开始登录」。
+      把客户端 ID 填在下面，再点「开始登录」。之后把登录后的账号保存即可。
     </p>
     <ol class="muted small" style="padding-left:18px;line-height:1.9;margin:0 0 14px">
       <li>Azure 门户 → 应用注册 → 新注册</li>
       <li>账户类型选「个人 Microsoft 账户」或含工作/学校账户</li>
       <li>在「身份验证」里允许公共客户端流</li>
-      <li>把「应用程序(客户端) ID」填进邮箱设置</li>
+      <li>把「应用程序(客户端) ID」填在下面</li>
     </ol>
+    <label class="field">
+      <span>客户端 ID</span>
+      <input id="mail-client-id" maxlength="200" placeholder="Azure 应用注册里的客户端 ID" />
+    </label>
+    <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
     <div class="row" style="justify-content:flex-end">
       <button type="button" id="register-close">关闭</button>
       <button type="button" class="primary" id="register-login">开始登录</button>
@@ -1604,6 +1604,8 @@
             if (result.ok) {
               clearInterval(state.oauthTimer);
               $("oauth-status").textContent = "已登录，可以点「测试」了";
+              $("register-dialog").close();
+              syncMailRegister(true);
               toast("微软账号已授权", "ok");
             } else if (!result.pending) {
               clearInterval(state.oauthTimer);
@@ -3729,14 +3731,10 @@
         $("register-dialog").showModal();
       });
       $("register-close").addEventListener("click", () => $("register-dialog").close());
-      $("register-login").addEventListener("click", () => {
-        $("register-dialog").close();
-        startOAuth();
-      });
+      $("register-login").addEventListener("click", () => startOAuth());
       $("mail-save").addEventListener("click", () => saveMail());
       $("mail-test").addEventListener("click", () => testMail());
       $("mail-sync").addEventListener("click", () => syncMail());
-      $("oauth-start").addEventListener("click", () => startOAuth());
       $("reply-btn").addEventListener("click", () => openReply());
       $("reply-close").addEventListener("click", () => {
         $("reply-sheet").hidden = true;
