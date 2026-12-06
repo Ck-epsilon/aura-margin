@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from app.core import jobs as job_core
 from app.core import qa
 from app.core.ingest import IngestError, ingest_document
 from app.core.util import now_iso
@@ -115,6 +116,8 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
     except IngestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    if not result.get("duplicate", False):
+        job_core.record_event(db, job_id, "import", f"导入 {filename}")
     return {
         "document": document_row(db, result["document_id"]),
         "segment_count": result["segment_count"],
@@ -312,6 +315,9 @@ def export_document(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"导出失败：{exc}") from exc
 
+    job_core.record_event(
+        db, document["job_id"], "export", f"导出 {mode} · {destination.name}"
+    )
     return {
         "path": str(destination),
         "rel_path": relative_to_root(settings, destination),

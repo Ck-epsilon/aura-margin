@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
 from app.api import assets as assets_api
+from app.api import activity as activity_api
 from app.api import assist as assist_api
 from app.api import clients as clients_api
 from app.api import documents as documents_api
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(LocalGuard, token=settings.token, port=settings.port)
     for module in (
         health_api,
+        activity_api,
         jobs_api,
         documents_api,
         settings_api,

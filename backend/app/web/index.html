@@ -286,6 +286,29 @@
     background: transparent;
   }
   .mail-row:hover { border-color: var(--line-strong); }
+  .activity-row {
+    display: flex;
+    gap: 10px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--line);
+  }
+  .activity-row:first-child { border-top: 0; }
+  .activity-icon {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--panel-sunken);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .activity-icon.signal { color: var(--signal); }
+  .activity-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .activity-body b { font-size: 12px; }
+  .activity-body span { color: var(--muted); font-size: 11px; }
+  .activity-time { margin-left: auto; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
   .mail-row.unread { background: var(--panel-sunken); }
   .mail-dot { grid-row: 1 / span 2; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: transparent; }
   .mail-row.unread .mail-dot { background: var(--signal); }
@@ -784,6 +807,7 @@
     <button type="button" id="ledger-btn">账本</button>
     <button type="button" id="clients-btn">客户</button>
     <button type="button" id="system-btn">系统</button>
+    <button type="button" id="activity-btn">活动</button>
     <button type="button" id="mail-btn">收信</button>
     <button type="button" id="settings-btn">设置</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
@@ -1281,6 +1305,19 @@
     </div>
   </div>
 
+  <div class="sheet" id="activity-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>活动</strong>
+        <button type="button" class="ghost" id="activity-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" style="margin:0 0 10px">建单、导入、翻译、导出、收款，按时间倒序。</p>
+        <div id="activity-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="sheet" id="replace-sheet" hidden>
     <div class="sheet-panel">
       <div class="sheet-head">
@@ -1696,6 +1733,41 @@
     async function openMailSheet() {
       $("mail-sheet").hidden = false;
       await loadMailMessages("mail-sheet-list");
+    }
+
+    async function openActivitySheet() {
+      $("activity-sheet").hidden = false;
+      await loadActivity();
+    }
+
+    async function loadActivity() {
+      const box = $("activity-list");
+      try {
+        const data = await api("/api/activity?limit=50");
+        const rows = data.items || [];
+        if (!rows.length) {
+          box.replaceChildren(el("p", { class: "muted small", text: "还没有活动。" }));
+          return;
+        }
+        const icons = { 翻译: "译", 收款: "¥", 交付: "⇩", 任务: "•" };
+        box.replaceChildren(
+          ...rows.map((row) =>
+            el("div", { class: "activity-row" },
+              el("div", {
+                class: "activity-icon" + (row.category === "翻译" ? " signal" : ""),
+                text: icons[row.category] || "•",
+              }),
+              el("div", { class: "activity-body" },
+                el("b", { text: `${row.job_title} · ${row.text}` }),
+                row.detail ? el("span", { text: row.detail }) : null
+              ),
+              el("span", { class: "activity-time", text: formatTime(row.created_at) })
+            )
+          )
+        );
+      } catch (error) {
+        box.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
     }
 
     async function clearReadMail() {
@@ -4091,6 +4163,10 @@
       $("settings-btn").addEventListener("click", () => $("settings-dialog").showModal());
       $("settings-close").addEventListener("click", () => $("settings-dialog").close());
       $("mail-btn").addEventListener("click", () => openMailSheet());
+      $("activity-btn").addEventListener("click", () => openActivitySheet());
+      $("activity-close").addEventListener("click", () => {
+        $("activity-sheet").hidden = true;
+      });
       $("mail-close").addEventListener("click", () => {
         $("mail-sheet").hidden = true;
       });

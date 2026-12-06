@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core import jobs as job_core
 from app.core.edition import edition_of
 from app.core.termlock import LockResult, enforce
 from app.core.terms import contains_term
@@ -97,7 +98,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
     with db.session() as conn:
         row = conn.execute(
             """
-            SELECT s.*, j.source_lang, j.target_lang, j.prompt_preset, j.prompt_text
+            SELECT s.*, j.id AS job_id, j.source_lang, j.target_lang, j.prompt_preset, j.prompt_text
             FROM segments s
             JOIN documents d ON d.id = s.document_id
             JOIN jobs j ON j.id = d.job_id
@@ -153,6 +154,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             (text, text, now_iso(), segment_id),
         )
         _record_ai_revision(conn, segment_id, text)
+    job_core.record_event(db, row["job_id"], "translate", f"译了第 {row['seq_index'] + 1} 段")
     return {
         "text": text,
         "cached": cached,

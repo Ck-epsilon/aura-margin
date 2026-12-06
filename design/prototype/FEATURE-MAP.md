@@ -30,7 +30,7 @@
 | 对照 / 仅译文 | 切视图 | 无 | 旧版预览已移除 | 纯前端 |
 | 交稿检查 | 检查问题 | `GET /documents/{id}/check` | 现有检查按钮 | 已通 |
 | 导出（仅译文） | 导出只有译文的文件 | `POST /documents/{id}/export?mode=translation` | 现有导出按钮 | 已通 |
-| 导出（原文 + 译文对照） | 导出双语文件 | `POST /documents/{id}/export?mode=bilingual` | 新增导出菜单 | 已通 |
+| 导出（原文 + 译文对照） | 导出双语文件 | `POST /documents/{id}/export?mode=bilingual` | 新增导出菜单 | 已通（docx 段后插入 / xlsx 对照表 / pptx 双段+自动缩放） |
 | 导出状态链 | 收集→检查→写文件→完成 | 同一次导出请求 | 新增 `export-hud` | 纯前端（阶段为真实步骤，但没有服务端进度事件） |
 | 进度 68% | 段数/字数 | `GET /documents/{id}/count` + 段列表 | 前端计算 | 已通 |
 | 术语命中 / LOCKED | 显示锁定词 | `GET /glossary` + 翻译时后端 term lock | 现有术语面板 | 已通 |
@@ -95,9 +95,9 @@
 
 | 原型元素 | 交互 | 现有接口 | 状态 |
 | --- | --- | --- | --- |
-| 活动流页面 | 跨任务时间线、筛选、加载更多 | 单任务 `GET /jobs/{id}/events` | 缺口（建议 `GET /activity`） |
+| 活动流页面 | 跨任务时间线、筛选、加载更多 | `GET /activity?limit=&before=`（已实现） | 新增顶栏「活动」sheet | 已通（筛选目前在前端） |
 | 交付包弹窗 | 文件清单、步骤、manifest、下载 ZIP | 导出/报价/回信分别调用 | 缺口（建议 `POST /jobs/{id}/delivery-pack`） |
-| 最近活动（任务页） | 展示最近 3 条 | 无 | 缺口（同上） |
+| 最近活动（任务页） | 展示最近 3 条 | `GET /activity` | 顶栏活动 sheet | 已通（原型任务页底栏仍可接） |
 
 ## 对齐后的格式目标
 
@@ -110,12 +110,11 @@
 ## 需要新增的缺口（按优先级）
 
 1. **全局搜索 / ⌘K**：先做前端本地过滤（任务 + 段落），需要跨文档时再加 `GET /search?q=`。
-2. **跨任务活动流**：界面已出；后端建议 `GET /activity?limit=&before=`，在 `job_events` 上聚合。
-3. **交付包**：界面已出；建议 `POST /jobs/{id}/delivery-pack` 顺序生成文件、写 manifest、登记交付记录。
-4. **授权**：界面已出；先做 `GET /license` + `POST /license/activate`（离线签名文件），续购再接支付服务商。
-5. **xlsx / pptx 对照版式**：按方案 A 补（xlsx 新增对照表，pptx 同框双段），并补 API 端到端测试。
-6. **一致性提示**：前端按 `GET /glossary` 与段文本统计即可，不必后端。
-7. **用量统计**：后端目前没记 token/成本；要显示真实数字需加调用日志，否则先隐藏。
+2. **交付包**：界面已出；建议 `POST /jobs/{id}/delivery-pack` 顺序生成文件、写 manifest、登记交付记录。
+3. **授权**：界面已出；先做 `GET /license` + `POST /license/activate`（离线签名文件），续购再接支付服务商。
+4. **一致性提示**：前端按 `GET /glossary` 与段文本统计即可，不必后端。
+5. **用量统计**：后端目前没记 token/成本；要显示真实数字需加调用日志，否则先隐藏。
+6. **活动筛选**：目前前端过滤；需要服务端筛选时给 `GET /activity` 加 `kind` 参数。
 
 ## 导出两种模式的行为
 
