@@ -37,7 +37,8 @@ def job_detail(db: Database, job_id: str) -> dict:
         if job is None:
             raise HTTPException(status_code=404, detail="找不到这个任务")
         documents = conn.execute(
-            "SELECT id, filename, format, role, flags, created_at FROM documents WHERE job_id = ? ORDER BY created_at",
+            "SELECT id, filename, format, role, flags, counting_rule_id, created_at"
+            " FROM documents WHERE job_id = ? ORDER BY created_at",
             (job_id,),
         ).fetchall()
     data = dict(job)

@@ -27,12 +27,16 @@ class DeliverRequest(BaseModel):
 
 
 class PaymentRequest(BaseModel):
-    amount_cents: int = Field(gt=0, le=1_000_000_000)
+    amount_cents: int = Field(ge=-1_000_000_000, le=1_000_000_000)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     fx_rate_to_cny: float = Field(default=1.0, gt=0, le=1000)
     method: str = Field(default="", max_length=40)
     received_at: str | None = None
     note: str = Field(default="", max_length=300)
+
+
+class VoidRequest(BaseModel):
+    reason: str = Field(default="", max_length=300)
 
 
 def _job(db: Database, job_id: str) -> dict:
@@ -48,7 +52,13 @@ def _payments(db: Database, job_id: str) -> list[dict]:
         rows = conn.execute(
             "SELECT * FROM payments WHERE job_id = ? ORDER BY received_at, id", (job_id,)
         ).fetchall()
-    return [dict(row) for row in rows]
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["kind"] = "refund" if item["amount_cents"] < 0 else "payment"
+        item["voided"] = bool(item["voided_at"])
+        result.append(item)
+    return result
 
 
 def _ledger(db: Database, job_id: str) -> dict:
@@ -126,6 +136,8 @@ def deliver(job_id: str, payload: DeliverRequest, request: Request) -> dict:
 @router.post("/jobs/{job_id}/payments", status_code=201)
 def add_payment(job_id: str, payload: PaymentRequest, request: Request) -> dict:
     db: Database = request.app.state.db
+    if payload.amount_cents == 0:
+        raise HTTPException(status_code=400, detail="金额不能为 0")
     job = _job(db, job_id)
     currency = (payload.currency or job["currency"] or "CNY").upper()
     received_at = payload.received_at or date.today().isoformat()
@@ -146,6 +158,21 @@ def add_payment(job_id: str, payload: PaymentRequest, request: Request) -> dict:
         )
     _recompute(db, job_id)
     return _ledger(db, job_id)
+
+
+@router.post("/payments/{payment_id}/void")
+def void_payment(payment_id: int, payload: VoidRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这笔收款")
+        conn.execute(
+            "UPDATE payments SET voided_at = ?, void_reason = ? WHERE id = ?",
+            (now_iso(), payload.reason.strip(), payment_id),
+        )
+    _recompute(db, row["job_id"])
+    return _ledger(db, row["job_id"])
 
 
 @router.delete("/payments/{payment_id}")

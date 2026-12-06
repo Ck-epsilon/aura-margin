@@ -102,6 +102,7 @@ def quote_text(
     payment_days: int,
     deadline: str = "",
     note: str = "",
+    valid_days: int = 0,
 ) -> str:
     lines = [f"{client_name}，您好：" if client_name else "您好："]
     lines.append(f"《{title}》的报价如下——")
@@ -117,6 +118,8 @@ def quote_text(
     lines.append(f"合计：{money(quote['total_cents'], currency)}")
     if deadline:
         lines.append(f"交期：{deadline}")
+    if valid_days > 0:
+        lines.append(f"报价 {valid_days} 天内有效。")
     lines.append(f"收款：确认后 {payment_days} 天内到账，支持微信、支付宝、银行转账")
     if note:
         lines.append(note)

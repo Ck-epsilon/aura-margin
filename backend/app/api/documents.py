@@ -35,6 +35,10 @@ class ReviewRequest(BaseModel):
     reviewed: bool = True
 
 
+class DocumentUpdate(BaseModel):
+    counting_rule_id: str = Field(default="", max_length=40)
+
+
 class CountPreview(BaseModel):
     text: str = Field(default="", max_length=2_000_000)
     formula: str | None = None
@@ -115,6 +119,20 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
         "segment_count": result["segment_count"],
         "flags": result["flags"],
     }
+
+
+@router.patch("/documents/{document_id}")
+def update_document(document_id: str, payload: DocumentUpdate, request: Request) -> dict:
+    db: Database = request.app.state.db
+    document_row(db, document_id)
+    rule_id = payload.counting_rule_id.strip() or None
+    if rule_id is not None:
+        load_rule(db, rule_id)
+    with db.session() as conn:
+        conn.execute(
+            "UPDATE documents SET counting_rule_id = ? WHERE id = ?", (rule_id, document_id)
+        )
+    return document_row(db, document_id)
 
 
 @router.get("/documents/{document_id}/segments")
@@ -360,7 +378,12 @@ def count_document(document_id: str, request: Request, rule_id: str | None = Non
     settings = request.app.state.settings
     db: Database = request.app.state.db
     document = document_row(db, document_id)
-    rule = load_rule(db, rule_id)
+    if rule_id:
+        rule = load_rule(db, rule_id)
+    elif document.get("counting_rule_id"):
+        rule = load_rule(db, document["counting_rule_id"])
+    else:
+        rule = load_rule(db, None)
     path = settings.root / document["rel_path"]
     if not path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")

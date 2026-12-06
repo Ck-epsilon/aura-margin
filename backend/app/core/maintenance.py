@@ -20,6 +20,7 @@ from app.store.db import Database
 BACKUP_PREFIX = "aura-margin-"
 BACKUP_FOLDERS = ("jobs", "receipts")
 MIN_FREE_BYTES = 512 * 1024 * 1024
+MAX_BACKUPS = 20
 
 
 def _check(name: str, ok: bool, detail: str) -> dict:
@@ -124,12 +125,27 @@ def create_backup(db: Database, settings) -> dict:
     finally:
         snapshot.unlink(missing_ok=True)
 
+    removed = _rotate_backups(backups)
     return {
         "name": target.name,
         "path": str(target),
         "bytes": target.stat().st_size,
         "manifest": manifest,
+        "rotated_out": removed,
     }
+
+
+def _rotate_backups(folder: Path) -> list[str]:
+    """只保留最近 MAX_BACKUPS 份，避免备份目录无限长大。"""
+    backups = sorted(folder.glob(f"{BACKUP_PREFIX}*.zip"), key=lambda item: item.name, reverse=True)
+    removed = []
+    for path in backups[MAX_BACKUPS:]:
+        try:
+            path.unlink()
+            removed.append(path.name)
+        except OSError:
+            continue
+    return removed
 
 
 def _backup_path(settings, name: str) -> Path:
@@ -184,3 +200,45 @@ def verify_backup(settings, name: str) -> dict:
                 if result != "ok":
                     problems.append(f"数据库检查未通过：{result}")
     return {"ok": not problems, "problems": problems, "manifest": manifest}
+
+
+def restore_to_folder(settings, name: str) -> dict:
+    """把备份解到一个新目录，不覆盖当前工作区。
+
+    正在运行的服务持有当前库，就地覆盖有风险；恢复先落在
+    `restore-<时间戳>/`，确认无误后用 AURA_MARGIN_ROOT 指过去再启动。
+    """
+    path = _backup_path(settings, name)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = settings.root / f"restore-{stamp}"
+    target.mkdir(parents=True, exist_ok=False)
+    base = target.resolve()
+    count = 0
+    with zipfile.ZipFile(path) as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            destination = (base / info.filename).resolve()
+            if not str(destination).startswith(str(base)):
+                raise ValueError("备份里有越界路径，已中止")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(info) as source, destination.open("wb") as sink:
+                sink.write(source.read())
+            count += 1
+
+    restored_db = target / "db" / "studio.db"
+    if not restored_db.exists():
+        raise ValueError("备份里没有数据库快照")
+    connection = sqlite3.connect(str(restored_db))
+    try:
+        result = connection.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        connection.close()
+    if result != "ok":
+        raise ValueError(f"恢复出来的数据库没通过完整性检查：{result}")
+    return {
+        "path": str(target),
+        "db": str(restored_db),
+        "files": count,
+        "hint": f"确认无误后，用 AURA_MARGIN_ROOT={target} 启动服务即可切到这份数据",
+    }

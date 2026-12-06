@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from app.core import maintenance
 from app.store.db import Database
 
 router = APIRouter()
+
+
+class RestoreRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
 
 
 @router.get("/system/health")
@@ -35,3 +40,13 @@ def verify(name: str, request: Request) -> dict:
         return maintenance.verify_backup(request.app.state.settings, name)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="找不到这个备份") from exc
+
+
+@router.post("/system/restore", status_code=201)
+def restore(payload: RestoreRequest, request: Request) -> dict:
+    try:
+        return maintenance.restore_to_folder(request.app.state.settings, payload.name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="找不到这个备份") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

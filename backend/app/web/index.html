@@ -230,13 +230,14 @@
   .ledger-row.overdue { border-left: 3px solid var(--danger); }
   .payment-row {
     display: grid;
-    grid-template-columns: 100px 130px 1fr auto;
+    grid-template-columns: 100px 130px 1fr auto auto;
     gap: 8px;
     align-items: center;
     padding: 6px 8px;
     border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
+  .payment-row.voided { opacity: .5; text-decoration: line-through; }
   .term-row {
     display: flex;
     justify-content: space-between;
@@ -632,6 +633,7 @@
             <div class="flags" id="doc-flags"></div>
           </div>
           <div class="spacer"></div>
+          <select id="doc-rule" title="本文档字数口径" style="width:124px;flex:none"></select>
           <div class="counts" id="counts">—</div>
           <span class="ai-status" id="ai-status"></span>
           <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
@@ -678,6 +680,10 @@
             <option value="24h">24 小时</option>
           </select>
         </label>
+        <label class="field">
+          <span>有效期（天，0 表示不限）</span>
+          <input id="quote-valid-days" type="number" min="0" max="365" value="14" />
+        </label>
         <details id="rule-editor">
           <summary>编辑这条规则</summary>
           <label class="field"><span>名称</span><input id="prule-name" maxlength="80" /></label>
@@ -708,6 +714,8 @@
           <button type="button" id="quote-copy">复制话术</button>
         </div>
         <pre class="quote-text" id="quote-text"></pre>
+        <h3 class="sheet-sub">历史报价</h3>
+        <div id="quote-history"></div>
       </div>
     </div>
   </div>
@@ -1344,7 +1352,17 @@
       renderSegments();
       const flags = JSON.parse(state.doc.flags || "[]");
       $("doc-flags").replaceChildren(...flags.map((flag) => el("span", { class: "flag", text: flag })));
+      fillDocRule();
       loadCount();
+    }
+
+    function fillDocRule() {
+      const select = $("doc-rule");
+      select.replaceChildren(
+        el("option", { value: "", text: "跟随全局口径" }),
+        ...state.rules.map((rule) => el("option", { value: rule.id, text: rule.name }))
+      );
+      select.value = (state.doc && state.doc.counting_rule_id) || "";
     }
 
     function renderSegments() {
@@ -1654,6 +1672,52 @@
       $("quote-sheet").hidden = false;
       fillRuleEditor();
       previewQuote();
+      loadQuoteHistory();
+    }
+
+    async function loadQuoteHistory() {
+      if (!state.job) return;
+      const list = $("quote-history");
+      try {
+        const rows = await api(`/api/jobs/${state.job.id}/quotes`);
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有保存过报价。" }));
+          return;
+        }
+        list.replaceChildren(...rows.map((row) => {
+          const select = el("select", { style: "width:104px;flex:none" });
+          select.append(
+            el("option", { value: "draft", text: "草稿" }),
+            el("option", { value: "sent", text: "已发出" }),
+            el("option", { value: "accepted", text: "已接受" }),
+            el("option", { value: "rejected", text: "已拒绝" })
+          );
+          select.value = row.status || "draft";
+          select.addEventListener("change", async () => {
+            try {
+              await api(`/api/quotes/${row.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: select.value }),
+              });
+              toast("报价状态已更新", "ok");
+            } catch (error) {
+              toast(error.message, "error");
+            }
+          });
+          return el("div", { class: "asset-row" },
+            el("div", {},
+              el("div", { text: `第 ${row.version} 版 · ${row.amount_text}` }),
+              el("div", {
+                class: "muted small",
+                text: `有效期至 ${row.valid_until || "不限"}${row.expired ? " · 已过期" : ""}`,
+              })
+            ),
+            select
+          );
+        }));
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
     }
 
     async function previewQuote() {
@@ -1692,10 +1756,12 @@
           body: JSON.stringify({
             rule_id: $("quote-rule").value,
             urgency: $("quote-urgency").value,
+            valid_days: Number($("quote-valid-days").value) || 0,
           }),
         });
         toast(`已保存第 ${data.version} 版报价 ${data.amount_text}`, "ok");
         loadClientCard();
+        loadQuoteHistory();
       } catch (error) {
         toast(error.message, "error");
       }
@@ -2167,10 +2233,15 @@
       } else {
         nodes.push(
           ...data.payments.map((payment) =>
-            el("div", { class: "payment-row" },
+            el("div", { class: "payment-row" + (payment.voided ? " voided" : "") },
               el("span", { text: payment.received_at }),
-              el("span", { text: money(payment.amount_cents, payment.currency) }),
-              el("span", { class: "muted small", text: payment.method || "—" }),
+              el("span", {
+                text: (payment.kind === "refund" ? "退款 " : "") + money(payment.amount_cents, payment.currency),
+              }),
+              el("span", { class: "muted small", text: payment.voided ? "已作废" : (payment.method || "—") }),
+              payment.voided
+                ? null
+                : el("button", { type: "button", class: "mini", onclick: () => voidPayment(payment.id, job.id) }, "作废"),
               el("button", { type: "button", class: "mini", onclick: () => deletePayment(payment.id) }, "删除")
             )
           )
@@ -2190,7 +2261,11 @@
             type: "button",
             class: "primary",
             onclick: () => addPayment(job.id, amount.value, currency.value, fx.value, method.value),
-          }, "记收款")
+          }, "记收款"),
+          el("button", {
+            type: "button",
+            onclick: () => addRefund(job.id, currency.value, fx.value, method.value),
+          }, "记退款")
         )
       );
       body.replaceChildren(...nodes);
@@ -2243,6 +2318,46 @@
         toast("已记收款", "ok");
         await loadJobLedger(jobId);
         await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function voidPayment(paymentId, jobId) {
+      if (!window.confirm("作废这笔收款？记录保留，但不再计入已收。")) return;
+      try {
+        await api(`/api/payments/${paymentId}/void`, {
+          method: "POST",
+          body: JSON.stringify({ reason: "" }),
+        });
+        toast("已作废", "ok");
+        await loadJobLedger(jobId);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function addRefund(jobId, currency, fx, method) {
+      const input = window.prompt("退款金额（填正数，会记为负数）");
+      if (!input) return;
+      const cents = Math.round(Number(input) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) {
+        toast("金额不对", "warn");
+        return;
+      }
+      try {
+        await api(`/api/jobs/${jobId}/payments`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount_cents: -cents,
+            currency,
+            fx_rate_to_cny: Number(fx) || 1,
+            method,
+            note: "退款",
+          }),
+        });
+        toast("已记退款", "ok");
+        await loadJobLedger(jobId);
       } catch (error) {
         toast(error.message, "error");
       }
@@ -2526,7 +2641,10 @@
                   text: `${(row.bytes / 1024 / 1024).toFixed(1)} MB · ${formatTime(row.created_at)}`,
                 })
               ),
-              el("button", { type: "button", onclick: () => verifyBackup(row.name) }, "验证")
+              el("div", { class: "row", style: "flex:none;gap:6px" },
+                el("button", { type: "button", onclick: () => verifyBackup(row.name) }, "验证"),
+                el("button", { type: "button", onclick: () => restoreBackup(row.name) }, "恢复")
+              )
             )
           )
         );
@@ -2544,6 +2662,21 @@
         await loadBackups();
       } catch (error) {
         $("backup-status").textContent = error.message;
+      }
+    }
+
+    async function restoreBackup(name) {
+      if (!window.confirm(`把 ${name} 恢复到新目录？不会覆盖当前数据。`)) return;
+      try {
+        const data = await api("/api/system/restore", {
+          method: "POST",
+          body: JSON.stringify({ name }),
+        });
+        $("backup-status").textContent = `已恢复到 ${data.path}（${data.files} 个文件）。${data.hint}`;
+        toast("已恢复到新目录", "ok");
+      } catch (error) {
+        $("backup-status").textContent = error.message;
+        toast(error.message, "error");
       }
     }
 
@@ -2653,6 +2786,20 @@
         searchTimer = setTimeout(() => loadJobs(), 250);
       });
       $("job-status-filter").addEventListener("change", () => loadJobs());
+      $("doc-rule").addEventListener("change", async () => {
+        if (!state.doc) return;
+        try {
+          const updated = await api(`/api/documents/${state.doc.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ counting_rule_id: $("doc-rule").value }),
+          });
+          state.doc = updated;
+          await loadCount();
+          toast("本文档口径已更新", "ok");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
       $("system-close").addEventListener("click", () => {
         $("system-sheet").hidden = true;
       });

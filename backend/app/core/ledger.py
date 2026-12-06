@@ -26,16 +26,18 @@ def cny_total(job: dict) -> int:
 def cny_received(payments: list[dict]) -> int:
     total = Decimal("0")
     for payment in payments:
+        if payment.get("voided_at"):
+            continue
         total += Decimal(payment["amount_cents"]) * Decimal(str(payment["fx_rate_to_cny"] or 1))
     return int(total.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def payment_status(total: int, received: int) -> str:
-    if received <= 0:
-        return "UNPAID"
     if received >= total and total > 0:
         return "PAID"
-    return "PARTIAL"
+    if received > 0:
+        return "PARTIAL"
+    return "UNPAID"
 
 
 def parse_date(value: str | None) -> date | None:
@@ -63,6 +65,7 @@ def summarize(job: dict, payments: list[dict]) -> dict:
         "total_cny_cents": total,
         "received_cny_cents": received,
         "outstanding_cny_cents": outstanding,
+        "overpaid_cny_cents": max(0, received - total) if total > 0 else 0,
         "payment_status": payment_status(total, received),
         "overdue_days": overdue_days(job["due_date"]) if outstanding else 0,
     }

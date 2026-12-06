@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.core import pricing
 from app.core.util import new_id, now_iso
 from app.documents import counting
-from app.documents import docx as word_io
+from app.documents import parse_document
 from app.store.db import Database
 
 router = APIRouter()
@@ -39,6 +39,11 @@ class QuoteRequest(BaseModel):
 
 class QuoteCreate(QuoteRequest):
     note: str = Field(default="", max_length=500)
+    valid_days: int = Field(default=14, ge=0, le=365)
+
+
+class QuoteStatus(BaseModel):
+    status: str = Field(default="draft", pattern="^(draft|sent|accepted|rejected)$")
 
 
 def rule_row(db: Database, rule_id: str) -> dict:
@@ -83,20 +88,25 @@ def job_row(db: Database, job_id: str) -> dict:
 def job_units(db: Database, root, job_id: str, rule: dict) -> tuple[Decimal, dict]:
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT rel_path FROM documents WHERE job_id = ?", (job_id,)
+            "SELECT rel_path, counting_rule_id FROM documents WHERE job_id = ?", (job_id,)
         ).fetchall()
+        overrides = {
+            row["id"]: dict(row)
+            for row in conn.execute("SELECT * FROM counting_rules")
+        }
     total = Decimal("0")
     counts: dict[str, int] = {}
     for row in rows:
         path = root / row["rel_path"]
         if not path.exists():
             continue
-        parsed = word_io.parse(path)
+        parsed = parse_document(path)
         text = "\n".join(block.text for block in parsed.blocks)
         unit_counts = counting.count_text(text)
         for key, value in unit_counts.items():
             counts[key] = counts.get(key, 0) + value
-        total += counting.evaluate(rule["formula"], unit_counts)
+        doc_rule = overrides.get(row["counting_rule_id"]) if row["counting_rule_id"] else None
+        total += counting.evaluate((doc_rule or rule)["formula"], unit_counts)
     return total, counts
 
 
@@ -134,6 +144,7 @@ def _build_quote(db: Database, root, job: dict, rule: dict, urgency: str) -> dic
         currency=rule["currency"],
         quote=quote,
         payment_days=rule["payment_days"],
+        valid_days=14,
     )
     return {
         "rule": _public_rule(rule),
@@ -234,8 +245,20 @@ def create_quote(job_id: str, payload: QuoteCreate, request: Request) -> dict:
     job = job_row(db, job_id)
     rule = rule_row(db, payload.rule_id)
     built = _build_quote(db, settings.root, job, rule, payload.urgency)
+    if payload.valid_days:
+        built["text"] = pricing.quote_text(
+            title=job["title"],
+            client_name=job["client_name"],
+            currency=rule["currency"],
+            quote=built["quote"],
+            payment_days=rule["payment_days"],
+            valid_days=payload.valid_days,
+        )
     quote = built["quote"]
     now = now_iso()
+    from datetime import date, timedelta
+
+    valid_until = (date.today() + timedelta(days=payload.valid_days)).isoformat()
     with db.session() as conn:
         version = conn.execute(
             "SELECT COALESCE(MAX(version), 0) + 1 AS value FROM quotes WHERE job_id = ?",
@@ -247,8 +270,9 @@ def create_quote(job_id: str, payload: QuoteCreate, request: Request) -> dict:
             INSERT INTO quotes (
                 id, job_id, version, rule_id, rule_name, currency, unit_type,
                 unit_price_cents, units, counting_rule_id, counting_rule_formula,
-                counts, base_cents, total_cents, urgency, payment_days, note, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                counts, base_cents, total_cents, urgency, payment_days, note,
+                status, valid_until, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
             """,
             (
                 quote_id,
@@ -268,6 +292,7 @@ def create_quote(job_id: str, payload: QuoteCreate, request: Request) -> dict:
                 payload.urgency,
                 rule["payment_days"],
                 payload.note,
+                valid_until,
                 now,
             ),
         )
@@ -278,17 +303,45 @@ def create_quote(job_id: str, payload: QuoteCreate, request: Request) -> dict:
         "total_cents": quote["total_cents"],
         "quote": quote,
         "text": built["text"],
+        "status": "draft",
+        "valid_until": valid_until,
     }
 
 
 @router.get("/jobs/{job_id}/quotes")
 def list_quotes(job_id: str, request: Request) -> list[dict]:
     db: Database = request.app.state.db
+    from datetime import date
+
+    today = date.today().isoformat()
     with db.session() as conn:
         rows = conn.execute(
             "SELECT * FROM quotes WHERE job_id = ? ORDER BY version DESC", (job_id,)
         ).fetchall()
     return [
-        {**dict(row), "amount_text": pricing.money(row["total_cents"], row["currency"])}
+        {
+            **dict(row),
+            "amount_text": pricing.money(row["total_cents"], row["currency"]),
+            "expired": bool(row["valid_until"] and row["valid_until"] < today),
+        }
         for row in rows
     ]
+
+
+@router.patch("/quotes/{quote_id}")
+def update_quote_status(quote_id: str, payload: QuoteStatus, request: Request) -> dict:
+    db: Database = request.app.state.db
+    from datetime import date
+
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM quotes WHERE id = ?", (quote_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这张报价单")
+        conn.execute("UPDATE quotes SET status = ? WHERE id = ?", (payload.status, quote_id))
+        row = conn.execute("SELECT * FROM quotes WHERE id = ?", (quote_id,)).fetchone()
+    today = date.today().isoformat()
+    return {
+        **dict(row),
+        "amount_text": pricing.money(row["total_cents"], row["currency"]),
+        "expired": bool(row["valid_until"] and row["valid_until"] < today),
+    }
