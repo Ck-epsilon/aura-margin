@@ -2,19 +2,27 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
+import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from app.core import license as license_core
 
-PRIVATE_KEY = Path(__file__).resolve().parent.parent.parent / "tools" / "license" / "private_key.hex"
+KEY = Ed25519PrivateKey.generate()
+
+
+@pytest.fixture(autouse=True)
+def _public_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    public = KEY.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    monkeypatch.setenv("AURA_LICENSE_PUBLIC_KEY", public.hex())
 
 
 def _sign(payload: dict) -> str:
-    key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(PRIVATE_KEY.read_text().strip()))
-    signature = key.sign(license_core.canonical(payload)).hex()
+    signature = KEY.sign(license_core.canonical(payload)).hex()
     return json.dumps({"payload": payload, "signature": signature}, ensure_ascii=False)
 
 
