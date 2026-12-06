@@ -619,6 +619,12 @@
   .doc-progress { height: 3px; margin: 10px 0 0; background: var(--line); border-radius: 999px; overflow: hidden; }
   .doc-progress span { display: block; height: 100%; width: 0; background: var(--signal); transition: width .35s cubic-bezier(.2, .8, .2, 1); }
   .doc-progress.done span { box-shadow: 0 0 12px var(--signal); }
+  .density { display: flex; gap: 10px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .density-item { display: inline-flex; align-items: center; gap: 4px; }
+  .density-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .density-dot.untranslated { background: var(--signal); }
+  .density-dot.unreviewed { background: #6ea8ff; }
+  .density-dot.issues { background: #ff6b5f; }
   .doc-head-chip { margin-left: 8px; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--signal); color: #111; vertical-align: 1px; }
   .segment.saved { animation: savedPulse .9s ease-out; }
   @keyframes savedPulse { from { box-shadow: inset 3px 0 0 var(--signal); } to { box-shadow: inset 3px 0 0 transparent; } }
@@ -864,6 +870,7 @@
             <button type="button" data-view="preview">预览</button>
           </div>
           <div class="counts" id="counts">—</div>
+          <div class="density" id="density" hidden></div>
           <span class="ai-status" id="ai-status"></span>
           <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
           <button type="button" id="upload-btn">导入文件</button>
@@ -888,6 +895,8 @@
               <button type="button" id="payment-btn">收款</button>
               <button type="button" id="reply-btn">回信</button>
               <button type="button" id="replace-btn">替换</button>
+              <button type="button" id="review-all-btn">全部标已审</button>
+              <button type="button" id="review-none-btn">取消已审</button>
             </div>
           </details>
         </div>
@@ -1207,7 +1216,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null, checkIssueCount: 0 };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1987,6 +1996,73 @@
         toast(`全部译完：${total} 段都有译文了，导出前建议再过一遍检查`, "ok");
       }
       if (state.doc && done < total) state.celebratedDoc = null;
+      renderDensity();
+    }
+
+    function renderDensity() {
+      const box = $("density");
+      const total = state.segments.length;
+      if (!total) {
+        box.hidden = true;
+        return;
+      }
+      const untranslated = state.segments.filter((segment) => !segment.target_text.trim()).length;
+      const unreviewed = state.segments.filter(
+        (segment) => segment.target_text.trim() && !segment.reviewed
+      ).length;
+      const issues = state.checkIssueCount || 0;
+      const items = [
+        el("span", { class: "density-item" },
+          el("i", { class: "density-dot untranslated" }),
+          `未译 ${untranslated}`
+        ),
+        el("span", { class: "density-item" },
+          el("i", { class: "density-dot unreviewed" }),
+          `未审 ${unreviewed}`
+        ),
+      ];
+      if (issues) {
+        items.push(
+          el("span", { class: "density-item" },
+            el("i", { class: "density-dot issues" }),
+            `问题 ${issues}`
+          )
+        );
+      }
+      box.replaceChildren(...items);
+      box.hidden = false;
+    }
+
+    async function markAllReviewed(reviewed) {
+      if (!state.doc) return;
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/review`, {
+          method: "POST",
+          body: JSON.stringify({ reviewed }),
+        });
+        state.segments = await api(`/api/documents/${state.doc.id}/segments`);
+        renderSegments();
+        toast(
+          reviewed
+            ? `已标记 ${data.reviewed}/${data.total} 段为已审`
+            : `已取消审校标记（剩 ${data.reviewed}/${data.total} 段已审）`,
+          "ok"
+        );
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function focusSegment(delta) {
+      const areas = [...document.querySelectorAll(".segment textarea")].filter(
+        (area) => area.offsetParent
+      );
+      if (!areas.length) return;
+      const current = areas.indexOf(document.activeElement);
+      const index = current < 0 ? (delta > 0 ? 0 : areas.length - 1) : current + delta;
+      const next = areas[Math.max(0, Math.min(areas.length - 1, index))];
+      next.focus();
+      next.scrollIntoView({ block: "center" });
     }
 
     function renderSegments() {
@@ -2047,6 +2123,7 @@
         rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
       }
       container.replaceChildren(...rows);
+      updateProgress();
     }
 
     function syncViewButtons() {
@@ -2661,6 +2738,8 @@
       $("check-list").replaceChildren();
       try {
         const data = await api(`/api/documents/${state.doc.id}/check`);
+        state.checkIssueCount = (data.issues || []).length;
+        renderDensity();
         renderCheck(data);
       } catch (error) {
         $("check-summary").textContent = error.message;
@@ -3563,6 +3642,49 @@
       $("ledger-export").addEventListener("click", () =>
         downloadTemplate("/api/ledger/export.csv", "ledger.csv")
       );
+      $("review-all-btn").addEventListener("click", () => markAllReviewed(true));
+      $("review-none-btn").addEventListener("click", () => markAllReviewed(false));
+      document.addEventListener("keydown", (event) => {
+        const target = event.target;
+        const typing =
+          target &&
+          (target.tagName === "TEXTAREA" ||
+            target.tagName === "INPUT" ||
+            target.isContentEditable);
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          if (target && target.tagName === "TEXTAREA") {
+            event.preventDefault();
+            target.blur();
+          }
+          return;
+        }
+        if (typing) {
+          if (!(event.ctrlKey || event.metaKey)) return;
+          const key = event.key.toLowerCase();
+          if (key === "j") {
+            event.preventDefault();
+            focusSegment(1);
+          } else if (key === "k") {
+            event.preventDefault();
+            focusSegment(-1);
+          }
+          return;
+        }
+        if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === "j" || event.key === "J") {
+          event.preventDefault();
+          focusSegment(1);
+        } else if (event.key === "k" || event.key === "K") {
+          event.preventDefault();
+          focusSegment(-1);
+        } else if (event.key === "v" || event.key === "V") {
+          event.preventDefault();
+          state.view = state.view === "preview" ? "edit" : "preview";
+          localStorage.setItem("aura.view", state.view);
+          syncViewButtons();
+          renderSegments();
+        }
+      });
       $("view-switch").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-view]");
         if (!button) return;
