@@ -1025,6 +1025,14 @@
   .insp-draft { margin-top: 8px; padding: 8px; border-radius: 9px; background: rgba(0, 113, 227, .06); font-size: 11.5px; line-height: 1.5; }
   .insp-draft-text { margin-bottom: 7px; }
   .insp-draft button { width: 100%; }
+  .save-status { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .save-status[data-kind="ok"] { color: var(--ok); }
+  .save-status[data-kind="dirty"] { color: var(--warn); }
+  .save-status[data-kind="error"] { color: var(--danger); }
+  .segment-toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 2px 2px; }
+  .segment-toolbar .segmented { flex: none; }
+  #segment-filter button { padding: 4px 10px; font-size: 12px; }
+  .docbar { position: sticky; top: 0; z-index: 6; background: rgba(255, 255, 255, .78); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); }
 </style>
 </head>
 <body>
@@ -1305,6 +1313,7 @@
           </div>
           <div class="docbar-actions">
           <div class="counts" id="counts">—</div>
+          <span class="save-status" id="save-status" aria-live="polite"></span>
           <button type="button" class="mini" id="next-untranslated" hidden>下一段未译</button>
           <div class="density" id="density" hidden></div>
           <span class="ai-status" id="ai-status"></span>
@@ -1351,6 +1360,14 @@
           </div>
         </div>
         <div class="doc-progress" aria-hidden="true"><span id="progress-fill"></span></div>
+        <div class="segment-toolbar">
+          <div class="segmented" id="segment-filter" role="group" aria-label="段落筛选">
+            <button type="button" data-filter="all">全部</button>
+            <button type="button" data-filter="untranslated">未译</button>
+            <button type="button" data-filter="unreviewed">待审</button>
+          </div>
+          <span class="muted small" id="segment-filter-count"></span>
+        </div>
         <div class="docs" id="doc-list" hidden></div>
         <div class="segments" id="segment-list"></div>
       </div>
@@ -1787,7 +1804,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null, checkIssueCount: 0, jobsLimit: 30, jobsHasMore: false, previewLimit: 120 };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null, checkIssueCount: 0, jobsLimit: 30, jobsHasMore: false, previewLimit: 120, segmentFilter: localStorage.getItem("aura.segmentFilter") || "all" };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -3150,7 +3167,21 @@
       const caps = (state.edition && state.edition.capabilities) || {};
       const container = $("segment-list");
       const limit = 800;
-      const visible = state.segments.slice(0, limit);
+      const filter = state.segmentFilter || "all";
+      let filtered = state.segments;
+      if (filter === "untranslated") {
+        filtered = filtered.filter((segment) => !segment.target_text.trim());
+      } else if (filter === "unreviewed") {
+        filtered = filtered.filter((segment) => segment.target_text.trim() && !segment.reviewed);
+      }
+      const visible = filtered.slice(0, limit);
+      document.querySelectorAll("#segment-filter button").forEach((button) => {
+        const active = button.dataset.filter === filter;
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+        button.classList.toggle("active", active);
+      });
+      const filterCount = $("segment-filter-count");
+      if (filterCount) filterCount.textContent = `${filtered.length} / ${state.segments.length} 段`;
       const rows = visible.map((segment) => {
         const target = el("div", {
           class: "merged-target",
@@ -3161,7 +3192,14 @@
         target.textContent = segment.target_text;
         target.addEventListener("input", () => {
           segment.target_text = target.textContent;
+          segment.dirty = true;
+          setSaveStatus("未保存…", "dirty");
           updateProgress();
+          clearTimeout(segment.saveTimer);
+          segment.saveTimer = setTimeout(
+            () => saveSegment(segment, target.textContent.trim()),
+            900
+          );
         });
         target.addEventListener("blur", () => saveSegment(segment, target.textContent.trim()));
         target.addEventListener("keydown", (event) => {
@@ -3214,8 +3252,13 @@
           ),
         );
       });
-      if (state.segments.length > limit) {
-        rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
+      if (!visible.length) {
+        rows.push(el("p", { class: "empty-hint",
+          text: filter === "all" ? "这份文档没有段落。" : "没有符合筛选的段落。",
+        }));
+      }
+      if (filtered.length > limit) {
+        rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${filtered.length} 段。` }));
       }
       container.replaceChildren(...rows);
       updateProgress();
@@ -3360,7 +3403,7 @@
     }
 
     async function saveSegment(segment, value) {
-      if (value === segment.target_text) return true;
+      if (!segment.dirty && value === segment.target_text) return true;
       try {
         const updated = await api(`/api/segments/${segment.id}`, {
           method: "PATCH",
@@ -3371,6 +3414,7 @@
         });
         segment.target_text = updated.target_text;
         segment.updated_at = updated.updated_at;
+        segment.dirty = false;
         const row = document.querySelector(`[data-segment="${segment.id}"]`);
         if (row) {
           row.classList.add("saved");
@@ -3379,18 +3423,29 @@
         scheduleCount();
         invalidateCheck();
         updateProgress();
+        setSaveStatus(`已保存 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`, "ok");
         return true;
       } catch (error) {
         if (error.status === 409 && error.detail && error.detail.current) {
           segment.target_text = error.detail.current.target_text;
           segment.updated_at = error.detail.current.updated_at;
+          segment.dirty = false;
           renderSegments();
+          setSaveStatus("已刷新为最新版本", "warn");
           toast("这一段已在别处改过，已刷新成最新版本", "warn");
           return false;
         }
+        setSaveStatus("保存失败", "error");
         toast(error.message, "error");
         return false;
       }
+    }
+
+    function setSaveStatus(text, kind = "") {
+      const status = $("save-status");
+      if (!status) return;
+      status.textContent = text;
+      status.dataset.kind = kind;
     }
 
     function scheduleCount() {
@@ -4815,6 +4870,19 @@
         translateMissing();
       });
       $("next-untranslated").addEventListener("click", () => focusNextUntranslated());
+      document.querySelectorAll("#segment-filter button").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.segmentFilter = button.dataset.filter || "all";
+          localStorage.setItem("aura.segmentFilter", state.segmentFilter);
+          renderSegments();
+        });
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.altKey && event.key.toLowerCase() === "n") {
+          event.preventDefault();
+          focusNextUntranslated();
+        }
+      });
       $("check-btn").addEventListener("click", () => openCheck());
       $("check-close").addEventListener("click", () => {
         $("check-sheet").hidden = true;
