@@ -7,7 +7,7 @@ if not exist ".venv\Scripts\python.exe" (
     echo Preparing the environment for the first run, this takes about a minute...
     python -m venv .venv
     if errorlevel 1 goto setup_failed
-    ".venv\Scripts\python.exe" -m pip install -r requirements-dev.txt
+    ".venv\Scripts\python.exe" -m pip install -r requirements.txt
     if errorlevel 1 goto setup_failed
 )
 

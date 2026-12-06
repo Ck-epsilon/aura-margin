@@ -1,29 +1,42 @@
-# 构建 Windows 发布包
+# 构建发布包（Windows + macOS）
 $ErrorActionPreference = "Stop"
-$version = "0.2.0"
+$version = "0.2.1"
 $root = Split-Path -Parent $PSScriptRoot
-$staging = Join-Path $root "release\AuraMargin-$version"
 $dist = Join-Path $root "dist"
-$zip = Join-Path $dist "AuraMargin-$version-win64.zip"
-
-if (Test-Path $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
-New-Item -ItemType Directory -Force -Path (Join-Path $staging "backend") | Out-Null
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-Copy-Item (Join-Path $root "start.cmd") $staging
-Copy-Item (Join-Path $root "stop.cmd") $staging
-Copy-Item (Join-Path $root "release\README-release.md") (Join-Path $staging "README.md")
-Copy-Item (Join-Path $root "tools\license\demo-license.json") (Join-Path $staging "demo-license.json")
-Copy-Item (Join-Path $root "backend\run.py") (Join-Path $staging "backend")
-Copy-Item (Join-Path $root "backend\requirements.txt") (Join-Path $staging "backend")
-Copy-Item (Join-Path $root "backend\app") (Join-Path $staging "backend\app") -Recurse
+function New-Staging([string]$name) {
+    $path = Join-Path $root "release\$name"
+    if (Test-Path $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path (Join-Path $path "backend") | Out-Null
+    Copy-Item (Join-Path $root "backend\run.py") (Join-Path $path "backend")
+    Copy-Item (Join-Path $root "backend\requirements.txt") (Join-Path $path "backend")
+    Copy-Item (Join-Path $root "backend\app") (Join-Path $path "backend\app") -Recurse
+    Copy-Item (Join-Path $root "tools\license\demo-license.json") (Join-Path $path "demo-license.json")
+    Get-ChildItem $path -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+    Set-Content -Path (Join-Path $path "VERSION") -Value $version -Encoding ascii
+    return $path
+}
 
-Get-ChildItem $staging -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
-Set-Content -Path (Join-Path $staging "VERSION") -Value $version -Encoding ascii
+$win = New-Staging "AuraMargin-$version-win64"
+Copy-Item (Join-Path $root "start.cmd") $win
+Copy-Item (Join-Path $root "stop.cmd") $win
+Copy-Item (Join-Path $root "release\README-release.md") (Join-Path $win "README.md")
+$winZip = Join-Path $dist "AuraMargin-$version-win64.zip"
+if (Test-Path $winZip) { Remove-Item -LiteralPath $winZip -Force }
+Compress-Archive -Path (Join-Path $win "*") -DestinationPath $winZip -CompressionLevel Optimal
 
-if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
-Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip -CompressionLevel Optimal
-$hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
-Set-Content -Path "$zip.sha256" -Value "$hash  AuraMargin-$version-win64.zip" -Encoding ascii
-Write-Output "built $zip"
-Write-Output "sha256 $hash"
+$mac = New-Staging "AuraMargin-$version-macos"
+Copy-Item (Join-Path $root "start.sh") $mac
+Copy-Item (Join-Path $root "stop.sh") $mac
+Copy-Item (Join-Path $root "release\README-macos.md") (Join-Path $mac "README.md")
+$macZip = Join-Path $dist "AuraMargin-$version-macos.zip"
+if (Test-Path $macZip) { Remove-Item -LiteralPath $macZip -Force }
+Compress-Archive -Path (Join-Path $mac "*") -DestinationPath $macZip -CompressionLevel Optimal
+
+foreach ($zip in @($winZip, $macZip)) {
+    $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+    Set-Content -Path "$zip.sha256" -Value "$hash  $(Split-Path -Leaf $zip)" -Encoding ascii
+    Write-Output "built $zip"
+    Write-Output "sha256 $hash"
+}
