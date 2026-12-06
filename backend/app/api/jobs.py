@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+import shutil
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -18,6 +22,13 @@ class JobCreate(BaseModel):
     client_name: str = Field(default="", max_length=120)
     source_lang: str = Field(default="en", max_length=16)
     target_lang: str = Field(default="zh", max_length=16)
+
+
+class JobUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    client_name: str | None = Field(default=None, max_length=120)
+    source_lang: str | None = Field(default=None, max_length=16)
+    target_lang: str | None = Field(default=None, max_length=16)
 
 
 def job_detail(db: Database, job_id: str) -> dict:
@@ -61,15 +72,35 @@ def create_job(payload: JobCreate, request: Request) -> dict:
 
 
 @router.get("/jobs")
-def list_jobs(request: Request) -> list[dict]:
+def list_jobs(
+    request: Request,
+    q: str = "",
+    status: str = "",
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict]:
     db: Database = request.app.state.db
+    clauses = []
+    params: list[object] = []
+    keyword = q.strip()
+    if keyword:
+        clauses.append("(j.title LIKE ? OR j.client_name LIKE ?)")
+        params.extend([f"%{keyword}%", f"%{keyword}%"])
+    if status.strip():
+        clauses.append("j.status = ?")
+        params.append(status.strip())
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.extend([max(1, min(500, limit)), max(0, offset)])
     with db.session() as conn:
         rows = conn.execute(
-            """
+            f"""
             SELECT j.*, (SELECT COUNT(*) FROM documents d WHERE d.job_id = j.id) AS document_count
             FROM jobs j
+            {where}
             ORDER BY j.created_at DESC
-            """
+            LIMIT ? OFFSET ?
+            """,
+            params,
         ).fetchall()
     result = []
     for row in rows:
@@ -77,6 +108,51 @@ def list_jobs(request: Request) -> list[dict]:
         item["status_label"] = job_core.STATUS_LABELS.get(item["status"], item["status"])
         result.append(item)
     return result
+
+
+@router.patch("/jobs/{job_id}")
+def update_job(job_id: str, payload: JobUpdate, request: Request) -> dict:
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到这个任务")
+
+    fields: dict[str, object] = {}
+    if payload.title is not None:
+        fields["title"] = payload.title.strip()
+    if payload.source_lang:
+        fields["source_lang"] = payload.source_lang
+    if payload.target_lang:
+        fields["target_lang"] = payload.target_lang
+    if payload.client_name is not None:
+        name = payload.client_name.strip()
+        fields["client_name"] = name
+        fields["client_id"] = ensure_client(db, name)
+    if not fields:
+        return job_detail(db, job_id)
+    fields["updated_at"] = now_iso()
+    assignments = ", ".join(f"{key} = ?" for key in fields)
+    with db.session() as conn:
+        conn.execute(
+            f"UPDATE jobs SET {assignments} WHERE id = ?",
+            [*fields.values(), job_id],
+        )
+    return job_detail(db, job_id)
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def delete_job(job_id: str, request: Request) -> None:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        row = conn.execute("SELECT id FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这个任务")
+    for folder in settings.jobs_dir.glob(f"*/{job_id}"):
+        shutil.rmtree(folder, ignore_errors=True)
+    with db.session() as conn:
+        conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
 
 
 @router.get("/jobs/{job_id}")

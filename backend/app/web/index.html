@@ -144,6 +144,17 @@
   button:disabled { opacity: .5; cursor: not-allowed; }
 
   .list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .job-row { display: flex; align-items: center; gap: 2px; }
+  .job-row .job { flex: 1; }
+  .job-row .mini { opacity: 0; }
+  .job-row:hover .mini { opacity: 1; }
+  .client-row {
+    display: grid;
+    gap: 6px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .client-row input { width: 100%; }
   .job {
     display: block;
     width: 100%;
@@ -436,6 +447,7 @@
     <button type="button" id="assets-btn">老底</button>
     <button type="button" id="ledger-btn">账本</button>
     <button type="button" id="glossary-btn">术语</button>
+    <button type="button" id="clients-btn">客户</button>
     <button type="button" id="system-btn">系统</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
@@ -458,6 +470,19 @@
           </div>
           <button class="primary" type="submit" style="width:100%;margin-top:8px">新建任务</button>
         </form>
+        <div class="row" style="margin-top:8px">
+          <input id="job-search" placeholder="搜任务或客户" maxlength="100" />
+          <select id="job-status-filter" style="width:112px;flex:none">
+            <option value="">全部状态</option>
+            <option value="NEW_INQUIRY">待报价</option>
+            <option value="IN_PROGRESS">翻译中</option>
+            <option value="READY_TO_DELIVER">待交稿</option>
+            <option value="DELIVERED_UNPAID">待收款</option>
+            <option value="SETTLED">已平账</option>
+            <option value="CANCELLED">已取消</option>
+            <option value="WRITTEN_OFF">坏账核销</option>
+          </select>
+        </div>
         <div class="list" id="job-list"></div>
       </section>
 
@@ -805,6 +830,26 @@
     </div>
   </div>
 
+  <div class="sheet" id="clients-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>客户</strong>
+        <button type="button" class="ghost" id="clients-close">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <div id="clients-list"></div>
+        <h3 class="sheet-sub">合并客户</h3>
+        <div class="row">
+          <select id="merge-source" style="flex:1"></select>
+          <span class="muted small">并入</span>
+          <select id="merge-target" style="flex:1"></select>
+          <button type="button" id="merge-btn">合并</button>
+        </div>
+        <p class="muted small" id="clients-status" style="margin:8px 0"></p>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
@@ -888,6 +933,7 @@
         failure.detail = detail;
         throw failure;
       }
+      if (response.status === 204) return null;
       return response.json();
     }
 
@@ -1140,24 +1186,82 @@
     }
 
     async function loadJobs() {
-      state.jobs = await api("/api/jobs");
+      const params = new URLSearchParams();
+      const keyword = $("job-search").value.trim();
+      const status = $("job-status-filter").value;
+      if (keyword) params.set("q", keyword);
+      if (status) params.set("status", status);
+      const suffix = params.toString() ? `?${params.toString()}` : "";
+      state.jobs = await api(`/api/jobs${suffix}`);
       renderJobs();
     }
 
     function renderJobs() {
       const list = $("job-list");
       if (!state.jobs.length) {
-        list.replaceChildren(el("p", { class: "muted small", text: "还没有任务。" }));
+        list.replaceChildren(el("p", { class: "muted small", text: "没有匹配的任务。" }));
         return;
       }
-      list.replaceChildren(...state.jobs.map((job) => el("button", {
-        class: "job" + (state.job && state.job.id === job.id ? " active" : ""),
-        type: "button",
-        onclick: () => selectJob(job.id),
+      list.replaceChildren(...state.jobs.map((job) => el("div", {
+        class: "job-row" + (state.job && state.job.id === job.id ? " active" : ""),
       },
-        el("span", { class: "job-title", text: job.title }),
-        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"}→${job.target_lang || "zh"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
+        el("button", {
+          class: "job" + (state.job && state.job.id === job.id ? " active" : ""),
+          type: "button",
+          onclick: () => selectJob(job.id),
+        },
+          el("span", { class: "job-title", text: job.title }),
+          el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"}→${job.target_lang || "zh"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
+        ),
+        el("button", {
+          class: "mini",
+          type: "button",
+          title: "改名",
+          onclick: () => renameJob(job),
+        }, "✎"),
+        el("button", {
+          class: "mini",
+          type: "button",
+          title: "删除任务",
+          onclick: () => deleteJob(job),
+        }, "×"),
       )));
+    }
+
+    async function renameJob(job) {
+      const title = window.prompt("新的任务名", job.title);
+      if (title === null) return;
+      const trimmed = title.trim();
+      if (!trimmed || trimmed === job.title) return;
+      try {
+        await api(`/api/jobs/${job.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ title: trimmed }),
+        });
+        await loadJobs();
+        if (state.job && state.job.id === job.id) await selectJob(job.id);
+        toast("任务已改名", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deleteJob(job) {
+      if (!window.confirm(`删除任务「${job.title}」？文件、译文与收款记录都会删掉。`)) return;
+      try {
+        await api(`/api/jobs/${job.id}`, { method: "DELETE" });
+        if (state.job && state.job.id === job.id) {
+          state.job = null;
+          state.doc = null;
+          state.segments = [];
+          $("workspace").hidden = true;
+          $("placeholder").hidden = false;
+        }
+        await loadJobs();
+        toast("任务已删除", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function createJob(event) {
@@ -2261,6 +2365,88 @@
       }
     }
 
+    async function openClients() {
+      $("clients-sheet").hidden = false;
+      await loadClients();
+    }
+
+    async function loadClients() {
+      const list = $("clients-list");
+      try {
+        const rows = await api("/api/clients");
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有客户。" }));
+        } else {
+          list.replaceChildren(...rows.map((client) => clientRow(client)));
+        }
+        const options = rows.map((client) => el("option", { value: client.id, text: client.name }));
+        $("merge-source").replaceChildren(...options.map((node) => node.cloneNode(true)));
+        $("merge-target").replaceChildren(...options.map((node) => node.cloneNode(true)));
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    function clientRow(client) {
+      const name = el("input", { value: client.name, maxlength: "120" });
+      const email = el("input", { value: client.email || "", maxlength: "200", placeholder: "邮箱" });
+      const notes = el("input", { value: client.notes || "", maxlength: "500", placeholder: "备注" });
+      const save = el("button", {
+        type: "button",
+        onclick: async () => {
+          try {
+            await api(`/api/clients/${client.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                name: name.value.trim(),
+                email: email.value.trim(),
+                notes: notes.value.trim(),
+              }),
+            });
+            toast("客户已保存", "ok");
+            await loadClients();
+            await loadJobs();
+          } catch (error) {
+            toast(error.message, "error");
+          }
+        },
+      }, "保存");
+      return el("div", { class: "client-row" },
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("strong", { text: client.name }),
+          el("span", {
+            class: "muted small",
+            text: `${client.order_count} 单${client.last_job_at ? " · 最近 " + formatTime(client.last_job_at) : ""}`,
+          })
+        ),
+        name,
+        email,
+        notes,
+        save
+      );
+    }
+
+    async function mergeClients() {
+      const source = $("merge-source").value;
+      const target = $("merge-target").value;
+      if (!source || !target || source === target) {
+        toast("选两个不同的客户", "warn");
+        return;
+      }
+      if (!window.confirm("合并后源客户会被删除，任务与报价规则转到目标客户名下。继续？")) return;
+      try {
+        await api("/api/clients/merge", {
+          method: "POST",
+          body: JSON.stringify({ source_id: source, target_id: target }),
+        });
+        toast("客户已合并", "ok");
+        await loadClients();
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
     function openSystem() {
       $("system-sheet").hidden = false;
       loadHealth();
@@ -2409,6 +2595,17 @@
       $("replace-apply").addEventListener("click", () => runReplace(false));
       $("prule-save").addEventListener("click", () => savePricingRule());
       $("system-btn").addEventListener("click", () => openSystem());
+      $("clients-btn").addEventListener("click", () => openClients());
+      $("clients-close").addEventListener("click", () => {
+        $("clients-sheet").hidden = true;
+      });
+      $("merge-btn").addEventListener("click", () => mergeClients());
+      let searchTimer = null;
+      $("job-search").addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => loadJobs(), 250);
+      });
+      $("job-status-filter").addEventListener("change", () => loadJobs());
       $("system-close").addEventListener("click", () => {
         $("system-sheet").hidden = true;
       });

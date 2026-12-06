@@ -12,13 +12,24 @@ router = APIRouter()
 
 
 class ClientUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
     email: str = Field(default="", max_length=200)
     notes: str = Field(default="", max_length=2000)
 
 
+class ClientMerge(BaseModel):
+    source_id: str = Field(min_length=1, max_length=40)
+    target_id: str = Field(min_length=1, max_length=40)
+
+
 def _quote_summary(conn, job_ids: list[str]) -> dict:
     if not job_ids:
-        return {"quoted_total_cents": 0, "avg_unit_price_cents": 0, "quote_count": 0}
+        return {
+            "quoted_total_cents": 0,
+            "avg_unit_price_cents": 0,
+            "avg_unit_type": "",
+            "quote_count": 0,
+        }
     placeholders = ",".join("?" for _ in job_ids)
     rows = conn.execute(
         f"SELECT * FROM quotes WHERE job_id IN ({placeholders})", job_ids
@@ -84,9 +95,55 @@ def update_client(client_id: str, payload: ClientUpdate, request: Request) -> di
         row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="找不到这个客户")
+        if payload.name is not None:
+            name = payload.name.strip()
+            clash = conn.execute(
+                "SELECT id FROM clients WHERE name = ? AND id <> ?", (name, client_id)
+            ).fetchone()
+            if clash is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="已有同名客户，改用「合并」把两个档案并成一个",
+                )
+            conn.execute(
+                "UPDATE clients SET name = ?, updated_at = ? WHERE id = ?",
+                (name, now_iso(), client_id),
+            )
+            conn.execute(
+                "UPDATE jobs SET client_name = ?, updated_at = ? WHERE client_id = ?",
+                (name, now_iso(), client_id),
+            )
         conn.execute(
             "UPDATE clients SET email = ?, notes = ?, updated_at = ? WHERE id = ?",
             (payload.email.strip(), payload.notes.strip(), now_iso(), client_id),
         )
         row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+        return _summary(conn, row)
+
+
+@router.post("/clients/merge")
+def merge_clients(payload: ClientMerge, request: Request) -> dict:
+    if payload.source_id == payload.target_id:
+        raise HTTPException(status_code=400, detail="不能把客户并到他自己身上")
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        source = conn.execute(
+            "SELECT * FROM clients WHERE id = ?", (payload.source_id,)
+        ).fetchone()
+        target = conn.execute(
+            "SELECT * FROM clients WHERE id = ?", (payload.target_id,)
+        ).fetchone()
+        if source is None or target is None:
+            raise HTTPException(status_code=404, detail="找不到要合并的客户")
+        now = now_iso()
+        conn.execute(
+            "UPDATE jobs SET client_id = ?, client_name = ?, updated_at = ? WHERE client_id = ?",
+            (target["id"], target["name"], now, source["id"]),
+        )
+        conn.execute(
+            "UPDATE pricing_rules SET client_id = ?, updated_at = ? WHERE client_id = ?",
+            (target["id"], now, source["id"]),
+        )
+        conn.execute("DELETE FROM clients WHERE id = ?", (source["id"],))
+        row = conn.execute("SELECT * FROM clients WHERE id = ?", (target["id"],)).fetchone()
         return _summary(conn, row)
