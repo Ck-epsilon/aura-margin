@@ -121,6 +121,9 @@ def apply(source: Path, destination: Path, texts: dict[str, str], *, font: dict 
                         report.untouched += 1
                         continue
                     cell.value = text
+                    if isinstance(text, str) and text.startswith("="):
+                        # 译文以 = 开头时不能被 Excel 当公式执行
+                        cell.data_type = "s"
                     if font:
                         _apply_font(cell, font)
                     report.rewritten += 1

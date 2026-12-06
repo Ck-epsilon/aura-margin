@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.edition import edition_of
-from app.core.termlock import enforce
+from app.core.termlock import LockResult, enforce
 from app.core.terms import contains_term
 from app.core.util import now_iso
 from app.llm.gateway import LANGUAGE_NAMES, LlmError
@@ -114,6 +114,13 @@ def translate_segment(segment_id: int, request: Request) -> dict:
         before, after = _context(conn, row["document_id"], row["seq_index"], window)
 
     glossary = _glossary_for(db, row["source_text"])
+    lock_result: dict = {}
+
+    def _finalize(text: str) -> str:
+        lock = enforce(gateway, row["source_text"], text, glossary)
+        lock_result["lock"] = lock
+        return lock.text
+
     try:
         text, cached = translate_text(
             db,
@@ -132,12 +139,12 @@ def translate_segment(segment_id: int, request: Request) -> dict:
                 target_lang=row["target_lang"],
                 custom_allowed=edition_of(request) == "pro",
             ),
+            finalize=_finalize,
         )
     except LlmError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    lock = enforce(gateway, row["source_text"], text, glossary)
-    text = lock.text
+    lock = lock_result.get("lock") or LockResult(text=text)
 
     with db.session() as conn:
         conn.execute(
@@ -220,6 +227,13 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
     unresolved: list[dict] = []
     for row, before, after in pending:
         glossary = _glossary_for(db, row["source_text"])
+        lock_result: dict = {}
+
+        def _finalize(text: str, source: str = row["source_text"], terms: list = glossary) -> str:
+            lock = enforce(gateway, source, text, terms)
+            lock_result["lock"] = lock
+            return lock.text
+
         try:
             text, _cached = translate_text(
                 db,
@@ -231,13 +245,14 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
                 target_lang=document["target_lang"],
                 glossary=glossary,
                 prompt_system=prompt_system,
+                finalize=_finalize,
             )
         except LlmError as exc:
             errors.append({"anchor": row["anchor"], "message": str(exc)})
             if len(errors) >= 5:
                 break
             continue
-        lock = enforce(gateway, row["source_text"], text, glossary)
+        lock = lock_result.get("lock") or LockResult(text=text)
         if lock.repaired:
             repaired += 1
         if lock.missing:

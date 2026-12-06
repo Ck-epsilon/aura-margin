@@ -42,6 +42,98 @@ def test_probe_csv_formula_injection(client: TestClient) -> None:
     assert not cell.startswith("="), f"CSV 公式注入未被中和：{cell[:40]}"
 
 
+class SequenceGateway:
+    model = "fake"
+
+    def __init__(self, *replies: str):
+        self.replies = list(replies)
+        self.calls = 0
+
+    def chat(self, messages, *, temperature=0.2, max_tokens=4000):
+        self.calls += 1
+        return self.replies.pop(0) if self.replies else ""
+
+
+def test_probe_term_lock_repair_is_cached(client: TestClient, tmp_path: Path) -> None:
+    job = client.post("/api/jobs", json={"title": "术语缓存"}).json()
+    source = tmp_path / "terms.docx"
+    document = Document()
+    document.add_paragraph("Payment Terms apply.")
+    document.save(source)
+    with source.open("rb") as handle:
+        doc = client.post(
+            f"/api/jobs/{job['id']}/documents",
+            files={
+                "file": (
+                    "terms.docx",
+                    handle,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        ).json()["document"]
+    segment = client.get(f"/api/documents/{doc['id']}/segments").json()[0]
+    client.put(
+        "/api/glossary",
+        json={"source_term": "Payment Terms", "target_term": "付款条件"},
+    )
+
+    gateway = SequenceGateway("付款条款适用。", "付款条件适用。")
+    client.app.state.llm_factory = lambda: gateway
+    first = client.post(f"/api/segments/{segment['id']}/translate").json()
+    assert first["term_lock"]["repaired"] is True
+    assert "付款条件" in first["text"]
+
+    second = client.post(f"/api/segments/{segment['id']}/translate").json()
+    assert second["cached"] is True
+    assert gateway.calls == 2, f"修复结果没进缓存，第二次又花钱：calls={gateway.calls}"
+
+
+def test_probe_xlsx_formula_injection(client: TestClient, tmp_path: Path) -> None:
+    from openpyxl import Workbook, load_workbook
+
+    source = tmp_path / "formula.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "Hello"
+    workbook.save(source)
+
+    job = client.post("/api/jobs", json={"title": "xlsx 公式"}).json()
+    with source.open("rb") as handle:
+        doc = client.post(
+            f"/api/jobs/{job['id']}/documents",
+            files={
+                "file": (
+                    "formula.xlsx",
+                    handle,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        ).json()["document"]
+    segment = client.get(f"/api/documents/{doc['id']}/segments").json()[0]
+    client.patch(f"/api/segments/{segment['id']}", json={"target_text": "=1+1"})
+
+    export = client.post(f"/api/documents/{doc['id']}/export?force=true")
+    assert export.status_code == 200, export.text
+    path = Path(export.json()["path"])
+    exported = load_workbook(path)
+    cell = exported.active["A1"]
+    assert cell.value == "=1+1", f"译文没写进去：{cell.value!r}"
+    assert cell.data_type == "s", f"译文被当成公式：data_type={cell.data_type}"
+    exported.close()
+
+
+def test_probe_restore_twice_does_not_collide(client: TestClient) -> None:
+    from app.core.maintenance import create_backup, restore_to_folder
+
+    settings = client.app.state.settings
+    db = client.app.state.db
+    backup = create_backup(db, settings)
+    first = restore_to_folder(settings, backup["name"])
+    second = restore_to_folder(settings, backup["name"])
+    assert first["path"] != second["path"], "同秒恢复两次会撞目录"
+    assert "secrets" in second["note"]
+
+
 def test_probe_legacy_document_dedupe(client: TestClient, tmp_path: Path) -> None:
     """迁移前上传的文档 content_hash 为空，重复上传应当仍能识别。"""
     source = tmp_path / "legacy.docx"

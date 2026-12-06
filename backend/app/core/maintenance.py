@@ -211,6 +211,10 @@ def restore_to_folder(settings, name: str) -> dict:
     path = _backup_path(settings, name)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     target = settings.root / f"restore-{stamp}"
+    index = 2
+    while target.exists():
+        target = settings.root / f"restore-{stamp}-{index}"
+        index += 1
     target.mkdir(parents=True, exist_ok=False)
     base = target.resolve()
     count = 0
@@ -241,4 +245,5 @@ def restore_to_folder(settings, name: str) -> dict:
         "db": str(restored_db),
         "files": count,
         "hint": f"确认无误后，用 AURA_MARGIN_ROOT={target} 启动服务即可切到这份数据",
+        "note": "备份不含 secrets：切换后模型 API Key 与邮箱授权码需要在设置里重新填一次",
     }

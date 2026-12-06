@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 
 from app.core.assets import match_query, query_term
 from app.core.util import now_iso
@@ -150,8 +151,13 @@ def translate_text(
     temperature: float = 0.2,
     glossary: list[tuple[str, str]] | None = None,
     prompt_system: str | None = None,
+    finalize: Callable[[str], str] | None = None,
 ) -> tuple[str, bool]:
-    """返回（译文，是否命中缓存）。同样的提示词不重复花钱。"""
+    """返回（译文，是否命中缓存）。同样的提示词不重复花钱。
+
+    finalize 在写入缓存前执行（用于术语锁），命中缓存时也会过一遍；
+    如果 finalize 改了缓存内容，会把修正结果写回，避免下次重复修复。
+    """
     references, style = reference_context(db, source_text)
     messages = build_messages(
         source_text=source_text,
@@ -170,11 +176,21 @@ def translate_text(
             "SELECT response FROM llm_cache WHERE key = ?", (cache_key,)
         ).fetchone()
     if row is not None:
-        return row["response"], True
+        text = row["response"]
+        if finalize is not None:
+            text = finalize(text)
+            if text != row["response"]:
+                with db.session() as conn:
+                    conn.execute(
+                        "UPDATE llm_cache SET response = ? WHERE key = ?", (text, cache_key)
+                    )
+        return text, True
 
     # 思考模式会先花掉一部分输出额度，翻译时留足余量
     max_tokens = 8000 if getattr(gateway, "may_think", False) else 4000
     text = gateway.chat(messages, temperature=temperature, max_tokens=max_tokens)
+    if finalize is not None:
+        text = finalize(text)
     with db.session() as conn:
         conn.execute(
             "INSERT INTO llm_cache (key, response, created_at) VALUES (?, ?, ?)"

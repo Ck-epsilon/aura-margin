@@ -1879,6 +1879,7 @@
         $("match-sheet").hidden = true;
         renderSegments();
         scheduleCount();
+        invalidateCheck();
         toast("已填入参考译文，记得按实际条款改", "ok");
       } catch (error) {
         toast(error.message, "error");
@@ -2062,6 +2063,17 @@
 
     async function markAllReviewed(reviewed) {
       if (!state.doc) return;
+      const active = document.activeElement;
+      if (active && active.tagName === "TEXTAREA") {
+        const row = active.closest("[data-segment]");
+        const segment = row
+          ? state.segments.find((item) => String(item.id) === row.dataset.segment)
+          : null;
+        if (segment && active.value !== segment.target_text) {
+          await saveSegment(segment, active.value);
+        }
+        active.blur();
+      }
       try {
         const data = await api(`/api/documents/${state.doc.id}/review`, {
           method: "POST",
@@ -2256,6 +2268,13 @@
       }
     }
 
+    function invalidateCheck() {
+      if (state.checkIssueCount) {
+        state.checkIssueCount = 0;
+        renderDensity();
+      }
+    }
+
     async function saveSegment(segment, value) {
       if (value === segment.target_text) return;
       try {
@@ -2274,6 +2293,7 @@
           setTimeout(() => row.classList.remove("saved"), 900);
         }
         scheduleCount();
+        invalidateCheck();
         updateProgress();
       } catch (error) {
         if (error.status === 409 && error.detail && error.detail.current) {
@@ -2366,6 +2386,12 @@
       }
       try {
         const data = await uploadInto(state.job.id, file);
+        if (data.duplicate) {
+          toast("这个文件已经在任务里了，直接打开已有文档", "warn");
+          await selectJob(state.job.id);
+          await openDocument(data.document.id);
+          return;
+        }
         toast(`已导入 ${data.segment_count} 段`, "ok");
         await loadJobs();
         await selectJob(state.job.id);
@@ -2638,6 +2664,8 @@
         textarea.value = data.text;
         segment.target_text = data.text;
         scheduleCount();
+        invalidateCheck();
+        updateProgress();
         toast(data.cached ? "命中缓存" : "AI 译好了", "ok");
       } catch (error) {
         toast(error.message, "error");
