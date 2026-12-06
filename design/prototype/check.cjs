@@ -106,6 +106,20 @@ function assert(condition, message) {
     [...document.querySelectorAll(".tgt")].some((node) => node.textContent.includes("产品手册"))
   );
 
+  const license = await page.evaluate(() => ({
+    plans: document.querySelectorAll("#screen-license .plan").length,
+    warning: document.querySelector("#screen-license .warn-pill")?.textContent.trim() || "",
+    auto: document.getElementById("auto-renew")?.checked,
+  }));
+  await page.click('#screen-license [data-plan="quarterly"]');
+  const licenseNote = await page.evaluate(() => document.getElementById("plan-note").textContent.trim());
+  const feedRows = await page.$$eval("#screen-activity .feed-row", (nodes) => nodes.length);
+  const deliveryFiles = await page.$$eval("#screen-delivery .deliver-item", (nodes) => nodes.length);
+  const deliveryManifest = await page.evaluate(
+    () => document.querySelector("#screen-delivery .manifest")?.textContent.includes("manifest") ||
+      document.querySelector("#screen-delivery .manifest")?.textContent.includes("job_id")
+  );
+
   const result = {
     initial,
     collapsed,
@@ -118,6 +132,11 @@ function assert(condition, message) {
     exportState,
     aiStates,
     inlineFilled,
+    license,
+    licenseNote,
+    feedRows,
+    deliveryFiles,
+    deliveryManifest,
     errors,
   };
   console.log(JSON.stringify(result, null, 2));
@@ -139,6 +158,13 @@ function assert(condition, message) {
   assert(aiStates[0] === "reading", `AI 起始态不对：${aiStates[0]}`);
   assert(aiStates.includes("translating") && aiStates.includes("writing") && aiStates.includes("done"), `AI 中间态不全：${aiStates}`);
   assert(inlineFilled, "AI 没有填入译文");
+  assert(license.plans === 4, `授权方案数量不对：${license.plans}`);
+  assert(license.warning.includes("3 天"), `临期提醒不对：${license.warning}`);
+  assert(license.auto === true, "自动续购默认状态不对");
+  assert(licenseNote.includes("季付"), `方案切换没有更新说明：${licenseNote}`);
+  assert(feedRows >= 8, `活动流条目太少：${feedRows}`);
+  assert(deliveryFiles >= 4, `交付包文件太少：${deliveryFiles}`);
+  assert(deliveryManifest, "交付包缺少 manifest");
   assert(errors.length === 0, `控制台报错：${errors.join(" | ")}`);
 
   await browser.close();

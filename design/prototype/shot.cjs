@@ -12,7 +12,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const jobs = [
   { file: "aura.html", suffix: "", screens: ["work", "tasks", "settings"] },
   { file: "aura-skeuo.html", suffix: "-skeuo", screens: ["work", "tasks", "settings"] },
-  { file: "aura-apple.html", suffix: "-apple", screens: ["work", "tasks", "settings", "done"] },
+  { file: "aura-apple.html", suffix: "-apple", screens: ["work", "tasks", "settings", "done", "activity", "delivery", "license"] },
 ];
 
 (async () => {
