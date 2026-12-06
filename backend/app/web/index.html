@@ -1019,6 +1019,16 @@
   .insp-asset + .insp-asset { margin-top: 6px; }
   .insp-asset-src { color: var(--muted); line-height: 1.45; }
   .insp-asset-tgt { margin-top: 3px; font-weight: 600; line-height: 1.45; }
+  .insp-seg {
+    max-height: 82px; overflow: auto; margin-bottom: 8px;
+    font-size: 11.5px; line-height: 1.5; color: var(--muted);
+  }
+  .insp-actions { display: flex; gap: 6px; }
+  .insp-actions button { flex: 1; }
+  .segment.selected { background: rgba(0, 113, 227, .07); box-shadow: inset 3px 0 0 var(--accent); }
+  .insp-draft { margin-top: 8px; padding: 8px; border-radius: 9px; background: rgba(0, 113, 227, .06); font-size: 11.5px; line-height: 1.5; }
+  .insp-draft-text { margin-bottom: 7px; }
+  .insp-draft button { width: 100%; }
 </style>
 </head>
 <body>
@@ -1351,6 +1361,15 @@
 
     <aside class="inspector">
       <div class="insp-head"><b>检查器</b><span id="insp-progress">—</span></div>
+      <section class="insp-card">
+        <h3>当前段落</h3>
+        <div class="insp-seg" id="insp-segment">点原文选中段落</div>
+        <div class="insp-actions">
+          <button type="button" class="mini" id="insp-ai" disabled>AI 建议</button>
+          <button type="button" class="mini" id="insp-review" disabled>标已审</button>
+        </div>
+        <div class="insp-draft" id="insp-draft" hidden></div>
+      </section>
       <section class="insp-card">
         <h3>本段</h3>
         <div class="insp-counts" id="insp-counts">—</div>
@@ -2920,9 +2939,45 @@
     function selectSegmentForInspector(segment) {
       const input = $("insp-asset-q");
       if (!input || !segment.source_text) return;
+      state.inspectSegment = segment;
+      state.inspectorDraft = null;
+      const draft = $("insp-draft");
+      if (draft) draft.hidden = true;
+      renderInspector();
       input.value = segment.source_text.slice(0, 120);
       clearTimeout(inspectorAssetTimer);
       inspectorAssetTimer = setTimeout(searchInspectorAssets, 250);
+    }
+
+    async function suggestFromInspector() {
+      const segment = state.inspectSegment;
+      const box = $("insp-draft");
+      if (!segment || !box) return;
+      box.hidden = false;
+      box.textContent = "模型正在生成建议…";
+      try {
+        const data = await api(`/api/segments/${segment.id}/translate?preview=1`, {
+          method: "POST",
+        });
+        state.inspectorDraft = data.text;
+        box.replaceChildren(
+          el("div", { class: "insp-draft-text", text: data.text }),
+          el("button", { type: "button", class: "mini primary", onclick: () => adoptInspectorDraft() }, "采用这段")
+        );
+      } catch (error) {
+        box.textContent = error.message;
+      }
+    }
+
+    async function adoptInspectorDraft() {
+      const segment = state.inspectSegment;
+      if (!segment || !state.inspectorDraft) return;
+      await saveSegment(segment, state.inspectorDraft);
+      segment.target_text = state.inspectorDraft;
+      renderSegments();
+      const box = $("insp-draft");
+      if (box) box.hidden = true;
+      toast("已采用建议译文", "ok");
     }
 
     function renderInspector() {
@@ -2934,6 +2989,17 @@
         counts.textContent = total
           ? `已译 ${translated} / ${total} · 已审 ${reviewed}`
           : "还没有文档";
+      }
+      const selected = state.inspectSegment;
+      const segmentBox = $("insp-segment");
+      if (segmentBox) segmentBox.textContent = selected ? selected.source_text : "点原文选中段落";
+      const aiButton = $("insp-ai");
+      const reviewButton = $("insp-review");
+      if (aiButton) aiButton.disabled = !selected;
+      if (reviewButton) reviewButton.disabled = !selected;
+      document.querySelectorAll(".segment.selected").forEach((row) => row.classList.remove("selected"));
+      if (selected) {
+        document.querySelector(`.segment[data-segment="${selected.id}"]`)?.classList.add("selected");
       }
       const progress = $("insp-progress");
       if (progress) progress.textContent = total ? `${Math.round((translated / total) * 100)}%` : "—";
@@ -4968,6 +5034,10 @@
       $("insp-asset-q")?.addEventListener("input", () => {
         clearTimeout(inspectorAssetTimer);
         inspectorAssetTimer = setTimeout(searchInspectorAssets, 350);
+      });
+      $("insp-ai")?.addEventListener("click", () => suggestFromInspector());
+      $("insp-review")?.addEventListener("click", () => {
+        if (state.inspectSegment) toggleReview(state.inspectSegment);
       });
       showTaskBoard();
       await loadLicense(true);

@@ -56,6 +56,22 @@ def test_translate_segment_writes_draft(client: TestClient, upload_doc, sample_d
     assert refreshed[2]["ai_draft_text"] == "这是译文"
 
 
+def test_translate_preview_does_not_write_draft(
+    client: TestClient, upload_doc, sample_docx: Path
+) -> None:
+    document, segments = prepare(client, upload_doc, sample_docx)
+    use_gateway(client, FakeGateway("建议译文"))
+
+    response = client.post(f"/api/segments/{segments[2]['id']}/translate?preview=1")
+    assert response.status_code == 200, response.text
+    assert response.json()["text"] == "建议译文"
+    assert response.json()["preview"] is True
+
+    refreshed = client.get(f"/api/documents/{document['id']}/segments").json()
+    assert refreshed[2]["target_text"] == ""
+    assert refreshed[2]["ai_draft_text"] == ""
+
+
 def test_translate_is_cached(client: TestClient, upload_doc, sample_docx: Path) -> None:
     _document, segments = prepare(client, upload_doc, sample_docx)
     gateway = FakeGateway("缓存过的译文")

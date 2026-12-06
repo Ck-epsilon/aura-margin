@@ -88,7 +88,7 @@ def _context(conn, document_id: str, seq_index: int, window: int = 1) -> tuple[s
 
 
 @router.post("/segments/{segment_id}/translate")
-def translate_segment(segment_id: int, request: Request) -> dict:
+def translate_segment(segment_id: int, request: Request, preview: bool = False) -> dict:
     db: Database = request.app.state.db
     try:
         gateway = request.app.state.llm_factory()
@@ -147,17 +147,19 @@ def translate_segment(segment_id: int, request: Request) -> dict:
 
     lock = lock_result.get("lock") or LockResult(text=text)
 
-    with db.session() as conn:
-        conn.execute(
-            "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0, updated_at = ?"
-            " WHERE id = ?",
-            (text, text, now_iso(), segment_id),
-        )
-        _record_ai_revision(conn, segment_id, text)
-    job_core.record_event(db, row["job_id"], "translate", f"译了第 {row['seq_index'] + 1} 段")
+    if not preview:
+        with db.session() as conn:
+            conn.execute(
+                "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0, updated_at = ?"
+                " WHERE id = ?",
+                (text, text, now_iso(), segment_id),
+            )
+            _record_ai_revision(conn, segment_id, text)
+        job_core.record_event(db, row["job_id"], "translate", f"译了第 {row['seq_index'] + 1} 段")
     return {
         "text": text,
         "cached": cached,
+        "preview": preview,
         "model": gateway.model,
         "term_lock": {
             "locked": lock.locked,
