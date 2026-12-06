@@ -614,6 +614,16 @@
   .empty-state strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
   .skeleton { height: 52px; border-radius: 10px; margin-bottom: 6px; background: linear-gradient(90deg, var(--panel-sunken), var(--line), var(--panel-sunken)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  :root { --signal: #b26205; }
+  html[data-theme="dark"] { --signal: #e8b45a; }
+  .doc-progress { height: 3px; margin: 10px 0 0; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .doc-progress span { display: block; height: 100%; width: 0; background: var(--signal); transition: width .35s cubic-bezier(.2, .8, .2, 1); }
+  .doc-progress.done span { box-shadow: 0 0 12px var(--signal); }
+  .doc-head-chip { margin-left: 8px; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--signal); color: #111; vertical-align: 1px; }
+  .segment.saved { animation: savedPulse .9s ease-out; }
+  @keyframes savedPulse { from { box-shadow: inset 3px 0 0 var(--signal); } to { box-shadow: inset 3px 0 0 transparent; } }
+  button.primary.ready { animation: readyGlow 1.8s ease-in-out infinite; }
+  @keyframes readyGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 180, 90, 0); } 50% { box-shadow: 0 0 0 6px rgba(232, 180, 90, .18); } }
 </style>
 </head>
 <body>
@@ -881,6 +891,7 @@
             </div>
           </details>
         </div>
+        <div class="doc-progress" aria-hidden="true"><span id="progress-fill"></span></div>
         <div class="docs" id="doc-list" hidden></div>
         <div class="segments" id="segment-list"></div>
       </div>
@@ -1194,7 +1205,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1954,9 +1965,32 @@
       select.value = (state.doc && state.doc.counting_rule_id) || "";
     }
 
+    function updateProgress() {
+      const total = state.segments.length;
+      const done = state.segments.filter((segment) => segment.target_text.trim()).length;
+      const percent = total ? Math.round((done / total) * 100) : 0;
+      const bar = document.querySelector(".doc-progress");
+      if (bar) bar.classList.toggle("done", total > 0 && done === total);
+      const fill = $("progress-fill");
+      if (fill) fill.style.width = `${percent}%`;
+      const exportButton = $("export-btn");
+      if (exportButton) exportButton.classList.toggle("ready", total > 0 && done === total);
+      if (
+        total > 0 &&
+        done === total &&
+        state.doc &&
+        state.celebratedDoc !== state.doc.id
+      ) {
+        state.celebratedDoc = state.doc.id;
+        toast(`全部译完：${total} 段都有译文了，导出前建议再过一遍检查`, "ok");
+      }
+      if (state.doc && done < total) state.celebratedDoc = null;
+    }
+
     function renderSegments() {
       if (state.view === "preview") {
         renderPreview();
+        updateProgress();
         return;
       }
       const caps = (state.edition && state.edition.capabilities) || {};
@@ -2117,6 +2151,7 @@
           setTimeout(() => row.classList.remove("saved"), 900);
         }
         scheduleCount();
+        updateProgress();
       } catch (error) {
         if (error.status === 409 && error.detail && error.detail.current) {
           segment.target_text = error.detail.current.target_text;

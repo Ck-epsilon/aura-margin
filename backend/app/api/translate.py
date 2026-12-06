@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.edition import edition_of
+from app.core.termlock import enforce
 from app.core.terms import contains_term
 from app.core.util import now_iso
 from app.llm.gateway import LANGUAGE_NAMES, LlmError
@@ -112,6 +113,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
         window = _context_window(row["source_text"], window)
         before, after = _context(conn, row["document_id"], row["seq_index"], window)
 
+    glossary = _glossary_for(db, row["source_text"])
     try:
         text, cached = translate_text(
             db,
@@ -121,7 +123,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             after=after,
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
-            glossary=_glossary_for(db, row["source_text"]),
+            glossary=glossary,
             prompt_system=_prompt_system(
                 db,
                 job_preset=row["prompt_preset"] or "",
@@ -134,6 +136,9 @@ def translate_segment(segment_id: int, request: Request) -> dict:
     except LlmError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    lock = enforce(gateway, row["source_text"], text, glossary)
+    text = lock.text
+
     with db.session() as conn:
         conn.execute(
             "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0, updated_at = ?"
@@ -141,7 +146,16 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             (text, text, now_iso(), segment_id),
         )
         _record_ai_revision(conn, segment_id, text)
-    return {"text": text, "cached": cached, "model": gateway.model}
+    return {
+        "text": text,
+        "cached": cached,
+        "model": gateway.model,
+        "term_lock": {
+            "locked": lock.locked,
+            "missing": lock.missing,
+            "repaired": lock.repaired,
+        },
+    }
 
 
 def _record_ai_revision(conn, segment_id: int, text: str) -> None:
@@ -202,7 +216,10 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
         target_lang=document["target_lang"],
         custom_allowed=edition_of(request) == "pro",
     )
+    repaired = 0
+    unresolved: list[dict] = []
     for row, before, after in pending:
+        glossary = _glossary_for(db, row["source_text"])
         try:
             text, _cached = translate_text(
                 db,
@@ -212,7 +229,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
                 after=after,
                 source_lang=document["source_lang"],
                 target_lang=document["target_lang"],
-                glossary=_glossary_for(db, row["source_text"]),
+                glossary=glossary,
                 prompt_system=prompt_system,
             )
         except LlmError as exc:
@@ -220,6 +237,12 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
             if len(errors) >= 5:
                 break
             continue
+        lock = enforce(gateway, row["source_text"], text, glossary)
+        if lock.repaired:
+            repaired += 1
+        if lock.missing:
+            unresolved.append({"anchor": row["anchor"], "missing": lock.missing})
+        text = lock.text
         with db.session() as conn:
             conn.execute(
                 "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0,"
@@ -234,4 +257,5 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
         "remaining": max(0, len(rows) - translated),
         "total_missing": len(rows),
         "errors": errors,
+        "term_lock": {"repaired": repaired, "unresolved": unresolved},
     }
