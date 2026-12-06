@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core import assets as asset_core
@@ -14,6 +15,9 @@ from app.core.util import new_id, now_iso
 from app.store.db import Database
 
 router = APIRouter()
+
+ASSET_UPLOAD_SUFFIXES = {".docx", ".csv", ".xlsx", ".tmx", ".txt", ".md"}
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
 class PathRequest(BaseModel):
@@ -52,17 +56,7 @@ def scan_folder(payload: PathRequest, request: Request) -> dict:
     return {"root": str(root), "stats": stats, "samples": samples}
 
 
-@router.post("/assets/import", status_code=201)
-def import_folder(payload: PathRequest, request: Request) -> dict:
-    db: Database = request.app.state.db
-    root = _resolve(payload)
-    files, truncated_files = importer.scan_folder(root)
-    if not files:
-        raise HTTPException(status_code=400, detail="这个文件夹里没有能识别的文件（docx/csv/xlsx/tmx/txt/md）")
-    assets, stats = importer.build_assets(files, truncated_files=truncated_files)
-    if not assets:
-        raise HTTPException(status_code=400, detail="扫到了文件，但没组出句对或样本")
-
+def _store_assets(db: Database, assets: list, file_count: int, label: str) -> dict:
     batch_id = new_id("bat")
     now = now_iso()
     inserted = 0
@@ -71,7 +65,7 @@ def import_folder(payload: PathRequest, request: Request) -> dict:
         conn.execute(
             "INSERT INTO asset_batches (id, root, status, file_count, pair_count, created_at)"
             " VALUES (?, ?, 'done', ?, ?, ?)",
-            (batch_id, str(root), len(files), stats["tier1"] + stats["tier2"], now),
+            (batch_id, label, file_count, len(assets), now),
         )
         for asset in assets:
             digest = asset_core.content_hash(asset.source_text, asset.target_text)
@@ -100,13 +94,54 @@ def import_folder(payload: PathRequest, request: Request) -> dict:
                 ),
             )
             inserted += 1
+    return {"batch_id": batch_id, "inserted": inserted, "skipped": skipped}
 
-    return {
-        "batch_id": batch_id,
-        "inserted": inserted,
-        "skipped": skipped,
-        "stats": stats,
-    }
+
+@router.post("/assets/upload", status_code=201)
+async def upload_assets(request: Request, files: list[UploadFile] = File(...)) -> dict:
+    """拖拽导入：文件先落到临时目录，复用扫描与组对逻辑，完成后清掉临时文件。"""
+    db: Database = request.app.state.db
+    settings = request.app.state.settings
+    temp = settings.root / "cache" / "asset-upload"
+    shutil.rmtree(temp, ignore_errors=True)
+    temp.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    try:
+        for index, upload in enumerate(files):
+            name = Path(upload.filename or "file").name
+            if Path(name).suffix.lower() not in ASSET_UPLOAD_SUFFIXES:
+                continue
+            data = await upload.read()
+            if not data or len(data) > MAX_UPLOAD_BYTES:
+                continue
+            (temp / f"{index}-{name}").write_bytes(data)
+            saved += 1
+        if not saved:
+            raise HTTPException(status_code=400, detail="没有可识别的文件（docx/csv/xlsx/tmx/txt/md）")
+        found, truncated = importer.scan_folder(temp)
+        assets, stats = importer.build_assets(found, truncated_files=truncated)
+        if not assets:
+            raise HTTPException(status_code=400, detail="扫到了文件，但没组出句对或样本")
+        result = _store_assets(db, assets, len(found), "拖拽导入")
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return {**result, "stats": stats}
+
+
+
+@router.post("/assets/import", status_code=201)
+def import_folder(payload: PathRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    root = _resolve(payload)
+    files, truncated_files = importer.scan_folder(root)
+    if not files:
+        raise HTTPException(status_code=400, detail="这个文件夹里没有能识别的文件（docx/csv/xlsx/tmx/txt/md）")
+    assets, stats = importer.build_assets(files, truncated_files=truncated_files)
+    if not assets:
+        raise HTTPException(status_code=400, detail="扫到了文件，但没组出句对或样本")
+
+    result = _store_assets(db, assets, len(files), str(root))
+    return {**result, "stats": stats}
 
 
 @router.get("/assets/batches")

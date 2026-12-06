@@ -469,6 +469,48 @@
     background: var(--panel);
   }
   .segment.risky { border-left: 2px solid var(--warn); }
+  .segment.merged {
+    grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 18px 30px;
+    padding: 16px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    position: relative;
+  }
+  .segment.merged:last-child { border-bottom: 0; }
+  .segment.merged .source { color: var(--muted); font-size: 13.5px; }
+  .segment.merged .target-wrap { position: relative; }
+  .merged-target {
+    min-height: 2.6em;
+    padding: 4px 8px;
+    margin-left: -8px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    outline: none;
+  }
+  .merged-target:hover { background: var(--panel-sunken); }
+  .merged-target:focus { background: var(--panel-sunken); box-shadow: inset 2px 0 0 var(--signal); }
+  .merged-target:empty::before { content: attr(data-placeholder); color: var(--muted); }
+  .segment.merged .target-tools { position: absolute; right: 0; top: -14px; opacity: 0; transition: opacity .12s; }
+  .segment.merged:hover .target-tools,
+  .segment.merged:focus-within .target-tools { opacity: 1; }
+  .segment.merged .note { margin-top: 6px; }
+  .settings { width: 620px; max-width: calc(100vw - 48px); }
+  .settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .settings-head button { font-size: 18px; line-height: 1; padding: 2px 10px; }
+  .settings-body { max-height: 70vh; overflow-y: auto; padding-right: 8px; }
+  .settings-body section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .settings-body section:last-child { border-bottom: 0; }
+  .sheet.dragging { outline: 2px dashed var(--signal); outline-offset: -8px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  ::-webkit-scrollbar-track { background: transparent; }
   .segment.saved { border-color: var(--ok); }
   .index { font: 11px/1.9 var(--mono); color: var(--muted); text-align: right; }
   .source { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -708,13 +750,10 @@
     <button type="button" id="assets-btn">老底</button>
     <button type="button" id="glossary-btn">术语</button>
     <button type="button" id="ledger-btn">账本</button>
-    <details class="menu" id="more-menu">
-      <summary>更多</summary>
-      <div class="menu-panel">
-        <button type="button" id="clients-btn">客户</button>
-        <button type="button" id="system-btn">系统与备份</button>
-      </div>
-    </details>
+    <button type="button" id="clients-btn">客户</button>
+    <button type="button" id="system-btn">系统</button>
+    <button type="button" id="mail-btn">收信</button>
+    <button type="button" id="settings-btn">设置</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -755,8 +794,14 @@
         <div class="list" id="job-list"></div>
       </section>
 
-      <details class="advanced">
-        <summary>高级设置（字数 / 导出 / 模型 / 提示词 / 邮箱）</summary>
+    </aside>
+
+  <dialog id="settings-dialog" class="dialog settings">
+    <div class="settings-head">
+      <strong>设置</strong>
+      <button type="button" id="settings-close" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div class="settings-body">
 
       <section>
         <h2>字数口径</h2>
@@ -925,8 +970,8 @@
         <div id="mail-recent"></div>
         </details>
       </section>
-      </details>
-    </aside>
+    </div>
+  </dialog>
 
     <main class="main">
       <div class="placeholder" id="placeholder">把 .docx / .xlsx / .pptx / .pdf 拖进来，或先新建任务</div>
@@ -940,7 +985,7 @@
             </div>
             <div class="spacer"></div>
             <button type="button" class="mini" id="shortcuts-btn" title="查看快捷键">⌨ 快捷键</button>
-            <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none">
+            <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none" hidden>
               <button type="button" data-view="edit">编辑</button>
               <button type="button" data-view="preview">预览</button>
             </div>
@@ -997,7 +1042,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>报价</strong>
-        <button type="button" class="ghost" id="quote-close">关闭</button>
+        <button type="button" class="ghost" id="quote-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <label class="field">
@@ -1057,7 +1102,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>交稿前检查</strong>
-        <button type="button" class="ghost" id="check-close">关闭</button>
+        <button type="button" class="ghost" id="check-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <div class="check-summary" id="check-summary">检查中…</div>
@@ -1070,7 +1115,7 @@
     <div class="sheet-panel wide">
       <div class="sheet-head">
         <strong>老底</strong>
-        <button type="button" class="ghost" id="assets-close">关闭</button>
+        <button type="button" class="ghost" id="assets-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <label class="field">
@@ -1083,7 +1128,7 @@
           <button type="button" id="assets-template">下载模板</button>
         </div>
         <p class="muted small" style="margin:8px 0 0">
-          模板只说明格式；导入仍是选文件夹扫描。翻译时程序会按原文关键词自动检索老底，把相近句对作为参考译法带进提示词。
+          模板只说明格式；导入仍是选文件夹扫描。也可以把文件或文件夹直接拖进这个窗口。
         </p>
         <p class="muted small" id="assets-status" style="margin:8px 0"></p>
         <div id="assets-preview"></div>
@@ -1106,9 +1151,10 @@
       <div class="sheet-head">
         <strong id="ledger-title">账本</strong>
         <div>
+          <button type="button" class="ghost" id="ledger-new">新建任务</button>
           <button type="button" class="ghost" id="ledger-export">导出 CSV</button>
           <button type="button" class="ghost" id="ledger-back" hidden>返回列表</button>
-          <button type="button" class="ghost" id="ledger-close">关闭</button>
+          <button type="button" class="ghost" id="ledger-close" title="关闭" aria-label="关闭">×</button>
         </div>
       </div>
       <div class="sheet-body" id="ledger-body"></div>
@@ -1119,7 +1165,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong id="reply-title">回信</strong>
-        <button type="button" class="ghost" id="reply-close">关闭</button>
+        <button type="button" class="ghost" id="reply-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <label class="field"><span>主题（留空自动加 Re:）</span><input id="reply-subject" maxlength="300" /></label>
@@ -1134,7 +1180,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>术语</strong>
-        <button type="button" class="ghost" id="glossary-close">关闭</button>
+        <button type="button" class="ghost" id="glossary-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <div class="row">
@@ -1165,7 +1211,7 @@
     <div class="sheet-panel wide">
       <div class="sheet-head">
         <strong>AI 老底匹配</strong>
-        <button type="button" class="ghost" id="match-close">关闭</button>
+        <button type="button" class="ghost" id="match-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <p class="muted small" id="match-source" style="margin:0 0 10px"></p>
@@ -1174,11 +1220,29 @@
     </div>
   </div>
 
+  <div class="sheet" id="mail-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>最近收信</strong>
+        <div class="row" style="gap:8px">
+          <button type="button" id="mail-clear-read">清理已读</button>
+          <button type="button" class="ghost" id="mail-close" title="关闭" aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" style="margin:0 0 10px">
+          只清理 Margin 里的收信记录，不会删除或改动邮箱里的邮件。
+        </p>
+        <div id="mail-sheet-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="sheet" id="replace-sheet" hidden>
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>批量替换</strong>
-        <button type="button" class="ghost" id="replace-close">关闭</button>
+        <button type="button" class="ghost" id="replace-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <div class="row">
@@ -1200,7 +1264,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>系统</strong>
-        <button type="button" class="ghost" id="system-close">关闭</button>
+        <button type="button" class="ghost" id="system-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <h3 class="sheet-sub" style="margin-top:0">健康检查</h3>
@@ -1220,7 +1284,7 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <strong>客户</strong>
-        <button type="button" class="ghost" id="clients-close">关闭</button>
+        <button type="button" class="ghost" id="clients-close" title="关闭" aria-label="关闭">×</button>
       </div>
       <div class="sheet-body">
         <div id="clients-list"></div>
@@ -1278,7 +1342,7 @@
     </label>
     <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
     <div class="row" style="justify-content:flex-end">
-      <button type="button" id="register-close">关闭</button>
+      <button type="button" id="register-close" title="关闭" aria-label="关闭">×</button>
       <button type="button" class="primary" id="register-login">开始登录</button>
     </div>
   </dialog>
@@ -1548,10 +1612,11 @@
       if (mail.configured) await loadMailMessages();
     }
 
-    async function loadMailMessages() {
-      const box = $("mail-recent");
+    async function loadMailMessages(targetId = "mail-recent") {
+      const box = $(targetId);
+      if (!box) return;
       try {
-        const rows = await api("/api/mail/messages?limit=10");
+        const rows = await api("/api/mail/messages?limit=20");
         if (!rows.length) {
           box.replaceChildren(el("p", { class: "muted small", text: "还没有收过信。" }));
           return;
@@ -1564,7 +1629,8 @@
               onclick: async () => {
                 if (!row.read) {
                   await api(`/api/mail/messages/${row.id}/read`, { method: "POST" });
-                  await loadMailMessages();
+                  await loadMailMessages("mail-recent");
+                  await loadMailMessages("mail-sheet-list");
                 }
               },
             },
@@ -1582,6 +1648,46 @@
       } catch (error) {
         box.replaceChildren(el("p", { class: "muted small", text: error.message }));
       }
+    }
+
+    async function openMailSheet() {
+      $("mail-sheet").hidden = false;
+      await loadMailMessages("mail-sheet-list");
+    }
+
+    async function clearReadMail() {
+      if (!(await confirmDialog("清理已读记录？只删 Margin 里的记录，不动邮箱里的邮件。", { okLabel: "清理" }))) {
+        return;
+      }
+      try {
+        const data = await api("/api/mail/messages/read", { method: "DELETE" });
+        toast(`已清理 ${data.deleted} 条已读记录`, "ok");
+        await loadMailMessages("mail-recent");
+        await loadMailMessages("mail-sheet-list");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function filesFromDataTransfer(dataTransfer) {
+      const items = [...(dataTransfer.items || [])];
+      const entries = items
+        .map((item) => item.webkitGetAsEntry && item.webkitGetAsEntry())
+        .filter(Boolean);
+      if (!entries.length) return [...dataTransfer.files];
+      const out = [];
+      const walk = async (entry) => {
+        if (entry.isFile) {
+          const file = await new Promise((resolve) => entry.file(resolve));
+          out.push(file);
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const batch = await new Promise((resolve) => reader.readEntries(resolve));
+          for (const child of batch) await walk(child);
+        }
+      };
+      for (const entry of entries) await walk(entry);
+      return out;
     }
 
     function syncMailRegister(hasToken) {
@@ -2204,13 +2310,14 @@
     async function markAllReviewed(reviewed) {
       if (!state.doc) return;
       const active = document.activeElement;
-      if (active && active.tagName === "TEXTAREA") {
+      if (active && (active.tagName === "TEXTAREA" || active.isContentEditable)) {
         const row = active.closest("[data-segment]");
         const segment = row
           ? state.segments.find((item) => String(item.id) === row.dataset.segment)
           : null;
-        if (segment && active.value !== segment.target_text) {
-          await saveSegment(segment, active.value);
+        const currentText = active.isContentEditable ? active.textContent : active.value;
+        if (segment && currentText !== segment.target_text) {
+          await saveSegment(segment, currentText);
         }
         active.blur();
       }
@@ -2233,7 +2340,7 @@
     }
 
     function focusSegment(delta) {
-      const areas = [...document.querySelectorAll(".segment textarea")].filter(
+      const areas = [...document.querySelectorAll(".merged-target")].filter(
         (area) => area.offsetParent
       );
       if (!areas.length) return;
@@ -2245,27 +2352,35 @@
     }
 
     function renderSegments() {
-      if (state.view === "preview") {
-        renderPreview();
-        updateProgress();
-        return;
-      }
       const caps = (state.edition && state.edition.capabilities) || {};
       const container = $("segment-list");
       const limit = 800;
       const visible = state.segments.slice(0, limit);
       const rows = visible.map((segment) => {
-        const textarea = el("textarea", { class: "target", rows: "2", spellcheck: "false" });
-        textarea.value = segment.target_text;
-        textarea.addEventListener("blur", () => saveSegment(segment, textarea.value));
-        textarea.addEventListener("keydown", (event) => {
+        const target = el("div", {
+          class: "merged-target",
+          contenteditable: "true",
+          spellcheck: "false",
+          "data-placeholder": "点这里输入译文",
+        });
+        target.textContent = segment.target_text;
+        target.addEventListener("input", () => {
+          segment.target_text = target.textContent;
+          updateProgress();
+        });
+        target.addEventListener("blur", () => saveSegment(segment, target.textContent.trim()));
+        target.addEventListener("keydown", (event) => {
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
-            saveSegment(segment, textarea.value);
+            saveSegment(segment, target.textContent.trim());
+          }
+          if (event.key === "Tab") {
+            event.preventDefault();
+            focusSegment(event.shiftKey ? -1 : 1);
           }
         });
         return el("div", {
-          class: "segment" + (segment.note ? " risky" : ""),
+          class: "segment merged" + (segment.note ? " risky" : ""),
           "data-segment": String(segment.id),
         },
           el("div", { class: "index", text: String(segment.seq_index + 1) }),
@@ -2281,8 +2396,8 @@
               el("button", {
                 class: "mini",
                 type: "button",
-                title: "用模型译这一段，结果会直接写进译文框",
-                onclick: () => translateSegment(segment, textarea),
+                title: "用模型译这一段",
+                onclick: () => translateSegment(segment, target),
               }, "AI 译"),
               caps.ai_assets
                 ? el("button", {
@@ -2293,7 +2408,7 @@
                   }, "老底")
                 : null
             ),
-            textarea,
+            target,
             segment.note ? el("div", { class: "note", text: segment.note }) : null
           ),
         );
@@ -2402,8 +2517,7 @@
       return api("/api/glossary/import", { method: "POST", body: form });
     }
 
-    async function importTermFolder(files) {
-      const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
+    async function importTermFolder(files) {      const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
       if (!accepted.length) {
         toast("文件夹里没有 .csv / .xlsx 术语表", "warn");
         return;
@@ -2822,15 +2936,20 @@
       }
     }
 
-    async function translateSegment(segment, textarea) {
+    function setEditorText(editor, text) {
+      if (editor && "value" in editor) editor.value = text;
+      else if (editor) editor.textContent = text;
+    }
+
+    async function translateSegment(segment, editor) {
       if (!segment.source_text.trim()) {
         toast("这一段没有原文", "warn");
         return;
       }
-      textarea.disabled = true;
+      editor.setAttribute("contenteditable", "false");
       try {
         const data = await api(`/api/segments/${segment.id}/translate`, { method: "POST" });
-        textarea.value = data.text;
+        setEditorText(editor, data.text);
         segment.target_text = data.text;
         scheduleCount();
         invalidateCheck();
@@ -2839,7 +2958,7 @@
       } catch (error) {
         toast(error.message, "error");
       } finally {
-        textarea.disabled = false;
+        editor.setAttribute("contenteditable", "true");
       }
     }
 
@@ -3887,6 +4006,55 @@
       );
       $("review-all-btn").addEventListener("click", () => markAllReviewed(true));
       $("review-none-btn").addEventListener("click", () => markAllReviewed(false));
+      $("settings-btn").addEventListener("click", () => $("settings-dialog").showModal());
+      $("settings-close").addEventListener("click", () => $("settings-dialog").close());
+      $("mail-btn").addEventListener("click", () => openMailSheet());
+      $("mail-close").addEventListener("click", () => {
+        $("mail-sheet").hidden = true;
+      });
+      $("mail-clear-read").addEventListener("click", () => clearReadMail());
+      $("ledger-new").addEventListener("click", () => {
+        $("ledger-sheet").hidden = true;
+        $("job-title").focus();
+      });
+      const glossarySheet = $("glossary-sheet");
+      glossarySheet.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        glossarySheet.classList.add("dragging");
+      });
+      glossarySheet.addEventListener("dragleave", () => glossarySheet.classList.remove("dragging"));
+      glossarySheet.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        glossarySheet.classList.remove("dragging");
+        const files = await filesFromDataTransfer(event.dataTransfer);
+        const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
+        if (accepted.length) importTermFolder(accepted);
+        else toast("拖入 .csv / .xlsx 术语表，文件夹也可以", "warn");
+      });
+      const assetsSheet = $("assets-sheet");
+      assetsSheet.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        assetsSheet.classList.add("dragging");
+      });
+      assetsSheet.addEventListener("dragleave", () => assetsSheet.classList.remove("dragging"));
+      assetsSheet.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        assetsSheet.classList.remove("dragging");
+        const files = await filesFromDataTransfer(event.dataTransfer);
+        if (!files.length) {
+          toast("拖入 docx / csv / xlsx / tmx / txt / md 文件或文件夹", "warn");
+          return;
+        }
+        const form = new FormData();
+        files.forEach((file) => form.append("files", file, file.name));
+        try {
+          const data = await api("/api/assets/upload", { method: "POST", body: form });
+          toast(`老底 +${data.inserted} 条，跳过重复 ${data.skipped} 条`, "ok");
+          await loadBatches();
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
       const openShortcuts = () => $("shortcuts-dialog").showModal();
       $("shortcuts-btn").addEventListener("click", openShortcuts);
       $("shortcuts-menu-btn").addEventListener("click", openShortcuts);
@@ -3899,7 +4067,7 @@
             target.tagName === "INPUT" ||
             target.isContentEditable);
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-          if (target && target.tagName === "TEXTAREA") {
+          if (target && (target.tagName === "TEXTAREA" || target.isContentEditable)) {
             event.preventDefault();
             target.blur();
           }

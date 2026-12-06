@@ -296,6 +296,15 @@ def list_messages(request: Request, limit: int = 30) -> list[dict]:
     return [{**dict(row), "read": bool(row["read_at"])} for row in rows]
 
 
+@router.delete("/mail/messages/read")
+def clear_read_messages(request: Request) -> dict:
+    """只删除 Margin 里已读的收信记录，不动邮箱里的邮件。"""
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        cursor = conn.execute("DELETE FROM mail_messages WHERE read_at <> ''")
+    return {"deleted": cursor.rowcount}
+
+
 @router.post("/mail/messages/{message_id}/read")
 def mark_message_read(message_id: str, request: Request) -> dict:
     db: Database = request.app.state.db

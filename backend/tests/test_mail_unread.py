@@ -169,6 +169,27 @@ def test_messages_expose_read_state_and_can_be_marked(client: TestClient) -> Non
     assert client.get("/api/mail/messages").json()[0]["read"] is True
 
 
+def test_clear_read_messages_keeps_unread(client: TestClient) -> None:
+    configure_account(client, allow="a@b.com")
+    transport = UnseenTransport(
+        [
+            ("20", raw_mail("First job", "a@b.com", "第一封")),
+            ("21", raw_mail("Second job", "a@b.com", "第二封")),
+        ]
+    )
+    client.app.state.mail_transport_factory = lambda account: transport
+    client.post("/api/mail/sync")
+
+    messages = client.get("/api/mail/messages").json()
+    client.post(f"/api/mail/messages/{messages[0]['id']}/read")
+    cleared = client.delete("/api/mail/messages/read").json()
+    assert cleared["deleted"] == 1
+
+    remaining = client.get("/api/mail/messages").json()
+    assert len(remaining) == 1
+    assert remaining[0]["read"] is False
+
+
 def test_poll_failure_is_recorded_and_exposed(client: TestClient) -> None:
     configure_account(client, allow="a@b.com")
     client.put("/api/settings/mail-auto", json={"enabled": True, "interval_minutes": 5})
