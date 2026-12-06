@@ -10,6 +10,7 @@ from app.core.assets import match_query, query_term
 from app.core.util import now_iso
 from app.llm.gateway import LlmError, LlmGateway
 from app.llm.prompt import build_messages
+from app.llm.providers import provider_for_base_url
 from app.store.db import Database
 from app.store.secrets import Secrets
 
@@ -20,7 +21,7 @@ SECRET_KEY = "llm_api_key"
 def read_config(db: Database) -> dict:
     with db.session() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (CONFIG_KEY,)).fetchone()
-    config = {"base_url": "", "model": "", "temperature": 0.2}
+    config = {"base_url": "", "model": "", "temperature": 0.2, "provider": "custom", "thinking": False}
     if row is not None:
         try:
             data = json.loads(row["value"])
@@ -32,12 +33,30 @@ def read_config(db: Database) -> dict:
             config["temperature"] = float(data.get("temperature", 0.2))
         except (TypeError, ValueError):
             config["temperature"] = 0.2
+        provider = str(data.get("provider") or "")
+        config["provider"] = provider or provider_for_base_url(config["base_url"])
+        config["thinking"] = bool(data.get("thinking", False))
     return config
 
 
-def write_config(db: Database, *, base_url: str, model: str, temperature: float) -> dict:
+def write_config(
+    db: Database,
+    *,
+    base_url: str,
+    model: str,
+    temperature: float,
+    provider: str = "custom",
+    thinking: bool = False,
+) -> dict:
     value = json.dumps(
-        {"base_url": base_url, "model": model, "temperature": temperature}, ensure_ascii=False
+        {
+            "base_url": base_url,
+            "model": model,
+            "temperature": temperature,
+            "provider": provider,
+            "thinking": thinking,
+        },
+        ensure_ascii=False,
     )
     with db.session() as conn:
         conn.execute(
@@ -64,6 +83,7 @@ def build_gateway(db: Database, secrets: Secrets) -> LlmGateway:
         base_url=config["base_url"],
         api_key=secrets.get(SECRET_KEY),
         model=config["model"],
+        thinking=config["thinking"],
     )
 
 

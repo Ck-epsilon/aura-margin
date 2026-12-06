@@ -493,17 +493,26 @@
       <section>
         <h2>模型</h2>
         <label class="field">
+          <span>供应商</span>
+          <select id="llm-provider"></select>
+        </label>
+        <label class="field">
           <span>接口地址</span>
           <input id="llm-base" placeholder="https://api.deepseek.com/v1" maxlength="300" />
         </label>
         <label class="field">
-          <span>模型名</span>
-          <input id="llm-model" placeholder="deepseek-chat" maxlength="120" />
+          <span>模型名（可直接改）</span>
+          <input id="llm-model" list="llm-model-options" placeholder="deepseek-flash" maxlength="120" />
+          <datalist id="llm-model-options"></datalist>
         </label>
         <label class="field">
           <span>API Key</span>
           <input id="llm-key" type="password" placeholder="粘贴 API Key" maxlength="200" />
         </label>
+        <label class="field" id="llm-thinking-field">
+          <span><input type="checkbox" id="llm-thinking" style="width:auto" /> 思考模式（翻译建议关掉）</span>
+        </label>
+        <p class="muted small" id="llm-provider-note" style="margin:8px 0 0"></p>
         <div class="row">
           <button type="button" id="llm-save">保存</button>
           <button type="button" id="llm-test">测试连接</button>
@@ -799,7 +808,7 @@
       format: "格式",
       document: "文档",
     };
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [] };
 
     const $ = (id) => document.getElementById(id);
 
@@ -885,6 +894,14 @@
       $("llm-key").value = "";
       $("llm-key").placeholder =
         data.llm && data.llm.has_key ? `已保存 ${data.llm.key_hint}，留空不改` : "粘贴 API Key";
+
+      state.llmProviders = data.llm_providers || [];
+      $("llm-provider").replaceChildren(
+        ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
+      );
+      $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
+      $("llm-thinking").checked = Boolean(data.llm && data.llm.thinking);
+      syncLlmProvider(false);
 
       state.pricingRules = await api("/api/pricing-rules");
       $("quote-rule").replaceChildren(
@@ -1545,10 +1562,32 @@
       }
     }
 
+    function syncLlmProvider(applyDefaults) {
+      const provider = state.llmProviders.find((item) => item.id === $("llm-provider").value);
+      if (!provider) return;
+      $("llm-model-options").replaceChildren(
+        ...(provider.models || []).map((name) => el("option", { value: name }))
+      );
+      $("llm-provider-note").textContent = provider.note || "";
+      $("llm-thinking-field").hidden = !provider.thinking;
+      if (!provider.thinking) {
+        $("llm-thinking").checked = false;
+      }
+      if (applyDefaults) {
+        if (provider.base_url) $("llm-base").value = provider.base_url;
+        if (provider.models && provider.models.length) {
+          $("llm-model").value = provider.models[0];
+        }
+        $("llm-model").placeholder = (provider.models && provider.models[0]) || "";
+      }
+    }
+
     async function saveLlm() {
       const payload = {
         base_url: $("llm-base").value.trim(),
         model: $("llm-model").value.trim(),
+        provider: $("llm-provider").value,
+        thinking: $("llm-thinking").checked,
         api_key: $("llm-key").value ? $("llm-key").value.trim() : null,
       };
       try {
@@ -2229,6 +2268,7 @@
       });
       $("llm-save").addEventListener("click", () => saveLlm());
       $("llm-test").addEventListener("click", () => testLlm());
+      $("llm-provider").addEventListener("change", () => syncLlmProvider(true));
       $("assets-btn").addEventListener("click", () => openAssets());
       $("assets-close").addEventListener("click", () => {
         $("assets-sheet").hidden = true;
