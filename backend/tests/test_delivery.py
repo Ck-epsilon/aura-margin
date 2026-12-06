@@ -48,3 +48,43 @@ def test_delivery_pack_requires_translation(
     response = client.post(f"/api/jobs/{job['id']}/delivery-pack", json={})
     assert response.status_code == 400
     assert "译文" in response.json()["detail"]
+
+
+def test_delivery_pack_uses_the_document_with_translations(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from docx import Document
+
+    first = tmp_path / "first.docx"
+    second = tmp_path / "second.docx"
+    document = Document(); document.add_paragraph("First source"); document.save(first)
+    document = Document(); document.add_paragraph("Second source"); document.save(second)
+
+    job = client.post("/api/jobs", json={"title": "多文件"}).json()
+    for path in (first, second):
+        with path.open("rb") as handle:
+            uploaded = client.post(
+                f"/api/jobs/{job['id']}/documents",
+                files={"file": (path.name, handle, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            ).json()["document"]
+    segment = client.get(f"/api/documents/{uploaded['id']}/segments").json()[0]
+    client.patch(f"/api/segments/{segment['id']}", json={"target_text": "第二份译文"})
+
+    response = client.post(f"/api/jobs/{job['id']}/delivery-pack", json={})
+    assert response.status_code == 201, response.text
+    zip_path = client.app.state.settings.root / "output" / "delivery" / response.json()["name"]
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+    assert any("second" in name for name in names), names
+
+
+def test_delivery_pack_names_are_unique(client: TestClient, sample_docx: Path, upload_doc) -> None:
+    job = client.post("/api/jobs", json={"title": "重复交付"}).json()
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+    segment = client.get(f"/api/documents/{document['id']}/segments").json()[0]
+    client.patch(f"/api/segments/{segment['id']}", json={"target_text": "译文"})
+
+    first = client.post(f"/api/jobs/{job['id']}/delivery-pack", json={})
+    second = client.post(f"/api/jobs/{job['id']}/delivery-pack", json={})
+    assert first.status_code == second.status_code == 201
+    assert first.json()["name"] != second.json()["name"]

@@ -37,20 +37,34 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
         job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         if job is None:
             raise HTTPException(status_code=404, detail="找不到这个任务")
-        document = conn.execute(
-            "SELECT * FROM documents WHERE job_id = ? AND role = 'source'"
-            " ORDER BY created_at LIMIT 1",
-            (job_id,),
-        ).fetchone()
-        if document is None:
-            raise HTTPException(status_code=400, detail="这个任务还没有源文件")
-        rows = [
+        documents = [
             dict(row)
             for row in conn.execute(
-                "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
-                (document["id"],),
+                "SELECT * FROM documents WHERE job_id = ? AND role = 'source'"
+                " ORDER BY created_at",
+                (job_id,),
             ).fetchall()
         ]
+        if not documents:
+            raise HTTPException(status_code=400, detail="这个任务还没有源文件")
+
+        document = None
+        rows: list[dict] = []
+        for candidate in documents:
+            candidate_rows = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
+                    (candidate["id"],),
+                ).fetchall()
+            ]
+            if any(row["target_text"].strip() for row in candidate_rows):
+                document = candidate
+                rows = candidate_rows
+                break
+        if document is None:
+            raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再生成交付包")
+
         terms = [dict(row) for row in conn.execute("SELECT * FROM glossary")]
         quote = conn.execute(
             "SELECT * FROM quotes WHERE job_id = ? ORDER BY version DESC LIMIT 1",
@@ -65,7 +79,7 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
     if not source_path.exists():
         raise HTTPException(status_code=410, detail="原始文件不见了，可能被移动或删除")
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     output_dir = settings.root / "output" / "delivery"
     output_dir.mkdir(parents=True, exist_ok=True)
     name = f"交付包_{job_id}_{stamp}.zip"

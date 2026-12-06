@@ -15,6 +15,7 @@ Windows 与 macOS 两个包，共用同一份后端与前端代码。
 4. 交付包：`POST /api/jobs/{id}/delivery-pack`，打包译文、报价单、回信草稿、QA、manifest。
 5. 离线 Ed25519 授权：设备绑定、3 天临期、自动续购开关。
 6. 发布包附 30 天 demo 授权。
+7. 修复：交付包多源文件读错文件、同秒重复命名覆盖（bug-hunt）。
 
 ## 启动
 
@@ -35,3 +36,4 @@ Windows 与 macOS 两个包，共用同一份后端与前端代码。
 - 若提示“无法验证开发者”，先 `xattr -dr com.apple.quarantine .`，再 `bash start.sh`。
 - 自动续购只保存意图；扣款由支付服务商完成，桌面端不保存卡号。
 - xlsx 对照表不复制公式；pptx 复杂母版可能偏挤；PDF 仍只读。
+
