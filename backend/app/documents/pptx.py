@@ -53,6 +53,12 @@ def _walk_shapes(shapes, prefix: str):
 def _iter_paragraphs(presentation):
     for slide_index, slide in enumerate(presentation.slides):
         yield from _walk_shapes(slide.shapes, f"slide[{slide_index}]")
+        if getattr(slide, "has_notes_slide", False):
+            frame = slide.notes_slide.notes_text_frame
+            if frame is None:
+                continue
+            for index, paragraph in enumerate(frame.paragraphs):
+                yield f"slide[{slide_index}]/notes/p[{index}]", paragraph
 
 
 def parse(path: Path) -> ParsedDocument:

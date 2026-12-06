@@ -70,6 +70,13 @@ def workbook_flags(path: Path) -> list[str]:
                 flags.append(f"工作表「{sheet.title}」含图表，保存后图表会丢失")
             if getattr(sheet, "_images", None):
                 flags.append(f"工作表「{sheet.title}」含图片，保存后图片会丢失")
+            rows = sheet.max_row or 0
+            cols = sheet.max_column or 0
+            if rows > MAX_ROWS or cols > MAX_COLS:
+                flags.append(
+                    f"工作表「{sheet.title}」有 {rows} 行 / {cols} 列，"
+                    f"只处理前 {MAX_ROWS} 行 / {MAX_COLS} 列"
+                )
     finally:
         workbook.close()
     return flags

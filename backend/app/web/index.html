@@ -1430,9 +1430,13 @@
       try {
         const updated = await api(`/api/segments/${segment.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ target_text: value }),
+          body: JSON.stringify({
+            target_text: value,
+            expected_updated_at: segment.updated_at,
+          }),
         });
         segment.target_text = updated.target_text;
+        segment.updated_at = updated.updated_at;
         const row = document.querySelector(`[data-segment="${segment.id}"]`);
         if (row) {
           row.classList.add("saved");
@@ -1440,6 +1444,13 @@
         }
         scheduleCount();
       } catch (error) {
+        if (error.status === 409 && error.detail && error.detail.current) {
+          segment.target_text = error.detail.current.target_text;
+          segment.updated_at = error.detail.current.updated_at;
+          renderSegments();
+          toast("这一段已在别处改过，已刷新成最新版本", "warn");
+          return;
+        }
         toast(error.message, "error");
       }
     }
@@ -2101,12 +2112,37 @@
             el("div", { class: "asset-row" },
               el("span", { class: "tier", text: tierLabel(hit.tier) }),
               el("div", { class: "src", text: hit.source_text }),
-              hit.target_text ? el("div", { class: "tgt", text: hit.target_text }) : null
+              hit.target_text ? el("div", { class: "tgt", text: hit.target_text }) : null,
+              el("div", { class: "row", style: "margin-top:6px;gap:6px" },
+                el("button", {
+                  type: "button",
+                  class: "mini",
+                  onclick: () => markAsset(hit.id, { blacklisted: true }, "已拉黑"),
+                }, "拉黑"),
+                el("button", {
+                  type: "button",
+                  class: "mini",
+                  onclick: () => markAsset(hit.id, { reviewed: true }, "已标为已审"),
+                }, "标为已审")
+              )
             )
           )
         );
       } catch (error) {
         $("assets-results").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function markAsset(assetId, patch, label) {
+      try {
+        await api(`/api/assets/${assetId}/mark`, {
+          method: "POST",
+          body: JSON.stringify(patch),
+        });
+        toast(label, "ok");
+        await searchAssets();
+      } catch (error) {
+        toast(error.message, "error");
       }
     }
 

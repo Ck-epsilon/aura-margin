@@ -28,6 +28,7 @@ class SegmentUpdate(BaseModel):
     target_text: str = Field(default="", max_length=200_000)
     origin: str = Field(default="human", max_length=32)
     reviewed: bool | None = None
+    expected_updated_at: str | None = Field(default=None, max_length=40)
 
 
 class ReviewRequest(BaseModel):
@@ -155,6 +156,11 @@ def update_segment(segment_id: int, payload: SegmentUpdate, request: Request) ->
         row = conn.execute("SELECT * FROM segments WHERE id = ?", (segment_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="找不到这个段落")
+        if payload.expected_updated_at and row["updated_at"] != payload.expected_updated_at:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "这一段已在别处改过", "current": dict(row)},
+            )
         reviewed = int(payload.reviewed) if payload.reviewed is not None else row["reviewed"]
         if row["target_text"] == payload.target_text and reviewed == row["reviewed"]:
             return dict(row)

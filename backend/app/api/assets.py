@@ -20,6 +20,11 @@ class PathRequest(BaseModel):
     path: str = Field(min_length=1, max_length=1000)
 
 
+class AssetMark(BaseModel):
+    reviewed: bool | None = None
+    blacklisted: bool | None = None
+
+
 def _resolve(payload: PathRequest) -> Path:
     try:
         path = Path(payload.path).expanduser().resolve()
@@ -191,3 +196,29 @@ def search_assets(request: Request, q: str, limit: int = 20) -> list[dict]:
             }
         )
     return results
+
+
+@router.post("/assets/{asset_id}/mark")
+def mark_asset(asset_id: int, payload: AssetMark, request: Request) -> dict:
+    db: Database = request.app.state.db
+    fields: dict[str, object] = {}
+    if payload.reviewed is not None:
+        fields["reviewed"] = int(payload.reviewed)
+    if payload.blacklisted is not None:
+        fields["blacklisted"] = int(payload.blacklisted)
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这条老底")
+        if fields:
+            assignments = ", ".join(f"{key} = ?" for key in fields)
+            conn.execute(
+                f"UPDATE assets SET {assignments} WHERE id = ?",
+                [*fields.values(), asset_id],
+            )
+        row = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
+    return {
+        "id": row["id"],
+        "reviewed": bool(row["reviewed"]),
+        "blacklisted": bool(row["blacklisted"]),
+    }
