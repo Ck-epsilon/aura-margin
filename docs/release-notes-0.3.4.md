@@ -21,7 +21,15 @@
 - Puppeteer：点击译文行坐标 (856,352)，快捷卡出现在 (855,403)，在行下方；AI/标已审/下一段可用；Esc 关闭；控制台 0 error。
 - 0.3.3 已验证 Standard/Pro 授权行为，本版只改前端交互，后端门禁不变。
 
+## Windows 免安装便携版
+
+- AuraMargin-0.3.4-win64-portable.zip（约 125 MB）内置 Python 3.13.5 embeddable 与全部依赖。
+- 目标电脑不需要装 Python，不需要联网 pip；解压双击 start.cmd 即可。
+- 实测：解压到新路径，内置 Python 启动首页 200，demo 授权激活后 standard → pro。
+- 仅支持 64 位 Windows；macOS 包仍是源码版，需要 Python 3.11+。
+
 ## 边界
 
 - 快捷卡是一次性操作面板，不做拖拽/固定。
 - 多窗口并发编辑仍无合并编辑器。
+
