@@ -1,4 +1,4 @@
-# Aura Margin 0.3.0 · macOS 发布包
+# Aura Margin 0.3.1 · macOS 发布包
 
 本地优先的翻译工作台。解压后，在终端进入目录运行：
 

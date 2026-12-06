@@ -1186,7 +1186,9 @@
         <div class="quote-summary" id="quote-summary">—</div>
         <div class="quote-actions">
           <button type="button" class="primary" id="quote-save">保存报价</button>
+          <select id="delivery-doc" style="max-width:180px"></select>
           <button type="button" id="delivery-btn">生成交付包</button>
+          <button type="button" id="delivery-clean">清理旧包</button>
           <button type="button" id="quote-copy">复制话术</button>
           <button type="button" id="quote-pdf">导出 PDF</button>
         </div>
@@ -2489,6 +2491,7 @@
       $("segment-list").replaceChildren();
       $("counts").textContent = "—";
       renderDocs();
+      syncDeliveryDocs();
       loadClientCard();
       if (state.job.documents.length) {
         await openDocument(state.job.documents[0].id);
@@ -2896,13 +2899,43 @@
 
     async function buildDeliveryPack() {
       if (!state.job) return;
+      const documentId = $("delivery-doc") ? $("delivery-doc").value : "";
       try {
         const data = await api(`/api/jobs/${state.job.id}/delivery-pack`, {
           method: "POST",
-          body: JSON.stringify({ mode: currentExportMode() }),
+          body: JSON.stringify({
+            mode: currentExportMode(),
+            document_id: documentId || undefined,
+          }),
         });
         toast(`交付包已生成：${data.files.length} 个文件`, "ok");
         await downloadTemplate(`/api/delivery/${encodeURIComponent(data.name)}`, data.name);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function syncDeliveryDocs() {
+      const select = $("delivery-doc");
+      if (!select) return;
+      const docs = (state.job?.documents || []).filter((doc) => doc.role === "source");
+      const previous = select.value;
+      select.replaceChildren(
+        ...docs.map((doc) => el("option", { value: doc.id, text: doc.filename }))
+      );
+      if (previous && docs.some((doc) => doc.id === previous)) {
+        select.value = previous;
+      }
+    }
+
+    async function clearDeliveryPacks() {
+      if (!state.job) return;
+      if (!await confirmDialog("清理这个任务的所有交付包 ZIP？译文和文档不受影响。")) return;
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/delivery-packs`, {
+          method: "DELETE",
+        });
+        toast(`已清理 ${data.deleted} 个旧交付包`, "ok");
       } catch (error) {
         toast(error.message, "error");
       }
@@ -4336,6 +4369,7 @@
         downloadTemplate(`/api/jobs/${state.job.id}/quote-pdf`, "报价单.pdf");
       });
       $("delivery-btn").addEventListener("click", () => buildDeliveryPack());
+      $("delivery-clean").addEventListener("click", () => clearDeliveryPacks());
       $("ledger-export").addEventListener("click", () =>
         downloadTemplate("/api/ledger/export.csv", "ledger.csv")
       );

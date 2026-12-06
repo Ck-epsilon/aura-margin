@@ -75,14 +75,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v0.3.0"
+          $version = (Select-String -Path backend/app/config.py -Pattern 'APP_VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          $tag = "v$version"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
+            gh release create $tag --title "Aura Margin $version" --notes-file "docs/release-notes-$version.md"
           }
           $assets = gh release view $tag --json assets --jq '.assets[].name'
           foreach ($asset in $assets) {
             if ($asset) { gh release delete-asset $tag $asset --yes }
           }
           gh release upload $tag dist/*.zip dist/*.sha256
-          gh release edit $tag --title "Aura Margin 0.3.0" --notes-file docs/release-notes-0.3.0.md
+          gh release edit $tag --title "Aura Margin $version" --notes-file "docs/release-notes-$version.md"

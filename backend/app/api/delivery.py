@@ -6,6 +6,7 @@ import json
 import tempfile
 import zipfile
 from datetime import datetime
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -26,6 +27,7 @@ router = APIRouter()
 
 class DeliveryRequest(BaseModel):
     mode: str = "translation"
+    document_id: str | None = None
 
 
 @router.post("/jobs/{job_id}/delivery-pack", status_code=201)
@@ -48,22 +50,38 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
         if not documents:
             raise HTTPException(status_code=400, detail="这个任务还没有源文件")
 
-        document = None
-        rows: list[dict] = []
-        for candidate in documents:
-            candidate_rows = [
+        if payload.document_id:
+            document = next(
+                (item for item in documents if item["id"] == payload.document_id), None
+            )
+            if document is None:
+                raise HTTPException(status_code=400, detail="这份文档不属于当前任务")
+            rows = [
                 dict(row)
                 for row in conn.execute(
                     "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
-                    (candidate["id"],),
+                    (document["id"],),
                 ).fetchall()
             ]
-            if any(row["target_text"].strip() for row in candidate_rows):
-                document = candidate
-                rows = candidate_rows
-                break
-        if document is None:
-            raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再生成交付包")
+            if not any(row["target_text"].strip() for row in rows):
+                raise HTTPException(status_code=400, detail="这份文档还没有译文")
+        else:
+            document = None
+            rows = []
+            for candidate in documents:
+                candidate_rows = [
+                    dict(row)
+                    for row in conn.execute(
+                        "SELECT * FROM segments WHERE document_id = ? ORDER BY seq_index",
+                        (candidate["id"],),
+                    ).fetchall()
+                ]
+                if any(row["target_text"].strip() for row in candidate_rows):
+                    document = candidate
+                    rows = candidate_rows
+                    break
+            if document is None:
+                raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再生成交付包")
 
         terms = [dict(row) for row in conn.execute("SELECT * FROM glossary")]
         quote = conn.execute(
@@ -154,6 +172,7 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
                 json.dumps(manifest, ensure_ascii=False, indent=2),
             )
 
+    _prune_delivery(output_dir, job_id)
     job_core.record_event(db, job_id, "deliver", f"交付包 {name}")
     return {
         "name": name,
@@ -161,6 +180,35 @@ def build_delivery_pack(job_id: str, payload: DeliveryRequest, request: Request)
         "files": manifest["files"] + ["manifest.json"],
         "mode": mode,
     }
+
+
+def _delivery_keep() -> int:
+    raw = os.environ.get("AURA_DELIVERY_KEEP", "20").strip() or "20"
+    try:
+        return max(1, min(200, int(raw)))
+    except ValueError:
+        return 20
+
+
+def _prune_delivery(output_dir: Path, job_id: str) -> None:
+    files = sorted(
+        output_dir.glob(f"交付包_{job_id}_*.zip"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for old in files[_delivery_keep():]:
+        old.unlink(missing_ok=True)
+
+
+@router.delete("/jobs/{job_id}/delivery-packs")
+def clear_delivery_packs(job_id: str, request: Request) -> dict:
+    output_dir = request.app.state.settings.root / "output" / "delivery"
+    deleted = 0
+    if output_dir.exists():
+        for path in output_dir.glob(f"交付包_{job_id}_*.zip"):
+            path.unlink(missing_ok=True)
+            deleted += 1
+    return {"deleted": deleted}
 
 
 @router.get("/delivery/{name}")
