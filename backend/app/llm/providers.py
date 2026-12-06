@@ -13,7 +13,7 @@ PROVIDERS = [
         "base_url": "https://api.deepseek.com/v1",
         "models": ["deepseek-flash", "deepseek-v4-pro"],
         "thinking": True,
-        "note": "官方默认开思考模式；翻译建议关掉，省 token 也更稳。",
+        "note": "官方默认开思考模式（强度 high）。想更快或更省，可在这里调低或关闭。",
     },
     {
         "id": "qwen",
