@@ -199,6 +199,7 @@
     color: var(--ink); font: 500 12.5px/1.2 var(--font); text-align: left;
   }
   .export-menu button:hover { background: rgba(0, 113, 227, .08); }
+  .export-menu[hidden] { display: none; }
   .export-menu button.active { color: var(--accent); }
   .export-menu small { color: var(--subtle); font-size: 10.5px; }
   .doc-h1 { font: 600 26px/1.2 var(--font); letter-spacing: -.02em; }
@@ -283,8 +284,21 @@
   .seg .tgt:focus { background: rgba(0, 113, 227, .06); box-shadow: 0 0 0 2px rgba(0, 113, 227, .16); }
   .seg-tools { position: absolute; right: 8px; top: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .16s; }
   .seg:hover .seg-tools, .seg.active .seg-tools { opacity: 1; }
+  .seg[data-ai-state] .seg-tools { opacity: 0 !important; pointer-events: none !important; }
   .seg-tools .mini { height: 24px; padding: 0 8px; font-size: 10.5px; }
   .seg .tgt.empty { color: #b4b4b9; }
+  .seg[data-ai-state]::after {
+    content: attr(data-ai-label); position: absolute; right: 10px; bottom: 4px;
+    padding: 3px 7px; border-radius: 999px; white-space: nowrap;
+    font: 500 9.5px/1.2 var(--mono); color: var(--accent);
+    background: rgba(0, 113, 227, .08); border: 1px solid rgba(0, 113, 227, .2);
+    animation: fadeUp .24s cubic-bezier(.34, 1.56, .64, 1) both;
+  }
+  .seg[data-ai-state="writing"] .tgt { caret-color: var(--accent); }
+  .seg.ai-done .tgt { animation: inkSettle .5s cubic-bezier(.22, 1.2, .36, 1) both; }
+  .seg.ai-done::before { animation: railPulse .8s ease-out; }
+  @keyframes inkSettle { 0% { opacity: .35; filter: blur(1px); } 100% { opacity: 1; filter: none; } }
+  @keyframes railPulse { 0% { box-shadow: 0 0 0 0 rgba(0, 113, 227, .35); } 100% { box-shadow: 0 0 0 10px rgba(0, 113, 227, 0); } }
   .seg .tgt.shimmer {
     color: transparent; border-radius: 6px;
     background: linear-gradient(90deg, rgba(0, 113, 227, .06), rgba(0, 113, 227, .18), rgba(0, 113, 227, .06));
@@ -344,6 +358,32 @@
   .status .ok i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(52, 199, 89, .15); }
 
   /* toast */
+  .export-hud {
+    position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%);
+    width: 330px; padding: 13px 15px; z-index: 30;
+    border-radius: 16px; background: rgba(255, 255, 255, .8);
+    -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 22px 60px rgba(20, 26, 40, .22), inset 0 1px 0 #fff;
+    animation: hudIn .38s cubic-bezier(.34, 1.56, .64, 1) both;
+  }
+  .export-hud[hidden] { display: none; }
+  @keyframes hudIn { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+  .hud-row { display: flex; align-items: center; gap: 8px; font: 600 12.5px/1 var(--font); }
+  .hud-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(0, 113, 227, .14); }
+  .hud-row span { margin-left: auto; font: 600 10.5px/1 var(--mono); color: var(--subtle); }
+  .hud-track { height: 4px; border-radius: 999px; background: rgba(0, 0, 0, .07); margin: 10px 0 9px; overflow: hidden; }
+  .hud-track i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #0a84ff, #64d2ff); transition: width .5s cubic-bezier(.34, 1.3, .64, 1); }
+  .hud-steps { display: flex; gap: 10px; }
+  .hud-steps span { display: inline-flex; align-items: center; gap: 4px; font: 10px/1 var(--font); color: #b0b0b5; }
+  .hud-steps span::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
+  .hud-steps span.done { color: #3f7a4f; }
+  .hud-steps span.done::before { opacity: 1; background: var(--green); }
+  .hud-steps span.active { color: var(--accent); }
+  .hud-steps span.active::before { opacity: 1; background: var(--accent); animation: pulseDot .9s ease-in-out infinite; }
+  @keyframes pulseDot { 50% { box-shadow: 0 0 0 4px rgba(0, 113, 227, .18); } }
+  .export-hud.done { border-color: rgba(52, 199, 89, .45); }
+  .export-hud.done .hud-dot { background: var(--green); box-shadow: 0 0 0 4px rgba(52, 199, 89, .16); }
   .toast {
     position: absolute; left: 50%; bottom: 46px; transform: translate(-50%, 20px) scale(.96);
     display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 11px;
@@ -651,6 +691,15 @@
       <span>J / K 切段 · ⌘S 保存 · V 预览</span>
     </div>
 
+    <div class="export-hud" id="export-hud" hidden>
+      <div class="hud-row"><span class="hud-dot"></span><b id="hud-title">收集译文</b><span id="hud-pct">0%</span></div>
+      <div class="hud-track"><i id="hud-bar"></i></div>
+      <div class="hud-steps" id="hud-steps">
+        <span data-step="collect">收集译文</span>
+        <span data-step="check">保真检查</span>
+        <span data-step="write">生成文件</span>
+      </div>
+    </div>
     <div class="toast" id="toast"><span class="check">✓</span><span id="toast-text">已保存</span></div>
   </div>
 </div>
@@ -995,12 +1044,58 @@
       try { localStorage.setItem("aura.exportMode", option.dataset.exportMode); } catch (error) {}
       menu.hidden = true;
       updateExportMode();
-      toast(option.dataset.exportMode === "bilingual" ? "将导出：原文 + 译文对照" : "将导出：仅译文");
+      startExport(option.dataset.exportMode);
     });
     document.addEventListener("click", (event) => {
       if (!event.target.closest(".export-split")) menu.hidden = true;
     });
     updateExportMode();
+  }
+
+  let exportRun = 0;
+
+  async function startExport(mode) {
+    const hud = $("export-hud");
+    if (!hud) return;
+    const run = ++exportRun;
+    const title = $("hud-title"), pct = $("hud-pct"), bar = $("hud-bar");
+    const steps = [...document.querySelectorAll("#hud-steps span")];
+    const setStep = (name, percent, text) => {
+      hud.dataset.step = name;
+      title.textContent = text;
+      pct.textContent = percent + "%";
+      bar.style.width = percent + "%";
+      steps.forEach((step) => {
+        const order = ["collect", "check", "write"];
+        const current = order.indexOf(name);
+        const index = order.indexOf(step.dataset.step);
+        step.className = index < current ? "done" : index === current ? "active" : "";
+      });
+    };
+
+    hud.hidden = false;
+    hud.classList.remove("done");
+    setStep("collect", 8, "收集译文");
+    await wait(420);
+    if (run !== exportRun) return;
+    setStep("collect", 34, "收集译文");
+    await wait(360);
+    if (run !== exportRun) return;
+    setStep("check", 48, "保真检查");
+    await wait(520);
+    if (run !== exportRun) return;
+    setStep("write", 76, "生成文件");
+    await wait(560);
+    if (run !== exportRun) return;
+    steps.forEach((step) => { step.className = "done"; });
+    hud.dataset.step = "done";
+    hud.classList.add("done");
+    title.textContent = mode === "bilingual" ? "已生成 · 对照版" : "已生成 · 仅译文";
+    pct.textContent = "100%";
+    bar.style.width = "100%";
+    toast("已生成：" + (mode === "bilingual" ? "原文 + 译文对照" : "仅译文"));
+    await wait(2600);
+    if (run === exportRun) hud.hidden = true;
   }
 
   function updateExportMode() {
@@ -1032,19 +1127,59 @@
     });
   }
 
-  function translateRow(row) {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function translateRow(row) {
+    if (row.dataset.aiState) return;
     const target = row.querySelector(".tgt");
     if (!target) return;
+    const button = row.querySelector("[data-ai]");
+    const label = button ? button.textContent : "";
     row.classList.add("active");
     target.classList.remove("empty");
+
+    row.dataset.aiState = "reading";
+    row.dataset.aiLabel = "读取上下文 ±2 段 · 术语 6";
+    if (button) button.textContent = "读取上下文";
+    await wait(340);
+
+    row.dataset.aiState = "translating";
+    row.dataset.aiLabel = "翻译中 · deepseek-flash";
+    if (button) button.textContent = "AI 译中";
     target.classList.add("shimmer");
     target.textContent = "";
-    setTimeout(() => {
-      target.classList.remove("shimmer");
-      target.textContent = "本协议项下服务包括产品手册的英译中翻译。";
-      row.classList.remove("active");
-      toast("AI 译好 · 命中老底 1 条");
-    }, 1100);
+    await wait(640);
+
+    row.dataset.aiState = "writing";
+    row.dataset.aiLabel = "写入译文 · 逐字落笔";
+    if (button) button.textContent = "写入译文";
+    target.classList.remove("shimmer");
+    const text = "本协议项下服务包括产品手册的英译中翻译。";
+    for (const char of text) {
+      target.textContent += char;
+      await wait(26);
+    }
+
+    row.dataset.aiState = "done";
+    row.dataset.aiLabel = "已写入 · 24 字";
+    row.classList.add("ai-done");
+    if (button) button.textContent = "✓ 已译";
+    bumpProgress();
+    toast("AI 译好 · 命中老底 1 条");
+    await wait(1500);
+
+    delete row.dataset.aiState;
+    delete row.dataset.aiLabel;
+    row.classList.remove("ai-done", "active");
+    if (button) button.textContent = label;
+  }
+
+  function bumpProgress() {
+    const bar = $("bar"), pct = $("pct");
+    if (!bar || !pct) return;
+    const done = 29;
+    bar.style.width = (done / 41 * 100).toFixed(1) + "%";
+    pct.textContent = `${done} / 41 · ${Math.round(done / 41 * 100)}%`;
   }
 
   animateProgress();

@@ -23,6 +23,7 @@
 | 导入 | 选文件上传 | `POST /jobs/{job_id}/documents`（multipart `file`） | 现有导入按钮 | 已通 |
 | AI 翻译（整篇） | 批量译 | `POST /documents/{id}/translate`（`limit` 1–50） | 无整篇入口 | 接口就绪 |
 | AI 翻译（当前段） | 行内 `✦ AI 译` | `POST /segments/{id}/translate` | `translateSegment()` | 已通 |
+| AI 状态链 | 读取→译中→写入→已译 | 同一次请求 | 新增 `data-ai-state` | 纯前端（请求生命周期，不是服务端流） |
 | 译文直接编辑 | 点击即改 | `PATCH /segments/{id}` | `saveSegment()` | 已通 |
 | 行内「审」 | 标记审校 | `POST /documents/{id}/review`（全部）/ `PATCH /segments/{id}` | `toggleReview()` | 已通 |
 | 导出方式记忆 | 下次沿用 | 无 | 无 | 纯前端（`localStorage: aura.exportMode`） |
@@ -30,6 +31,7 @@
 | 交稿检查 | 检查问题 | `GET /documents/{id}/check` | 现有检查按钮 | 已通 |
 | 导出（仅译文） | 导出只有译文的文件 | `POST /documents/{id}/export?mode=translation` | 现有导出按钮 | 已通 |
 | 导出（原文 + 译文对照） | 导出双语文件 | `POST /documents/{id}/export?mode=bilingual` | 新增导出菜单 | 已通 |
+| 导出状态链 | 收集→检查→写文件→完成 | 同一次导出请求 | 新增 `export-hud` | 纯前端（阶段为真实步骤，但没有服务端进度事件） |
 | 进度 68% | 段数/字数 | `GET /documents/{id}/count` + 段列表 | 前端计算 | 已通 |
 | 术语命中 / LOCKED | 显示锁定词 | `GET /glossary` + 翻译时后端 term lock | 现有术语面板 | 已通 |
 | 一致性提示 | 统计出现次数 | 无 | 无 | 缺口（可前端按 glossary 统计） |

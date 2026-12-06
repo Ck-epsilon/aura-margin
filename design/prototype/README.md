@@ -20,8 +20,12 @@ Apple 版可交互：
 - 左侧可收起，状态记在 `localStorage`；收起后保留展开键、新建键和任务圆点
 - 悬停任务圆点/按钮会出提示（17 处）
 - 「导出」旁的下拉可选「仅译文 / 原文 + 译文对照」，选择会记住
+- 点「AI 译」会走完整状态链：读取上下文 → 译中 → 逐字写入 → 已译
+- 选导出方式后会走：收集译文 → 保真检查 → 生成文件 → 完成
 - 任务卡 hover 抬起；进度条和环形图有入场动画；按压有回弹
 - 完成态是第四屏，含勾选弹入和彩带
+
+状态表见 [STATE-MACHINE.md](STATE-MACHINE.md)。截图：`work-apple-ai-*.png`、`work-apple-exporting.png`、`work-apple-exported.png`。
 
 ## 验收
 

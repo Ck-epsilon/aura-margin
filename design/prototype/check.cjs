@@ -1,4 +1,4 @@
-// 原型验收：收起状态持久化 / 悬浮提示 / 导出方式 / 行内 AI
+// 原型验收：收起状态持久化 / 悬浮提示 / 导出方式 / 导出状态机 / AI 状态机
 // 用法（需要 puppeteer-core）：
 //   $env:NODE_PATH = "$env:TEMP\aura-ui-check\node_modules"
 //   node design/prototype/check.cjs
@@ -7,6 +7,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname);
 const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -28,7 +29,7 @@ function assert(condition, message) {
 
   const url = "file:///" + path.join(root, "aura-apple.html").replace(/\\/g, "/");
   await page.goto(url, { waitUntil: "networkidle0" });
-  await new Promise((resolve) => setTimeout(resolve, 900));
+  await wait(900);
 
   const width = () =>
     page.evaluate(() => Math.round(document.querySelector(".sidebar").getBoundingClientRect().width));
@@ -37,14 +38,14 @@ function assert(condition, message) {
   const tips = await page.$$eval("[data-tip]", (nodes) => nodes.length);
 
   await page.click("#collapse-btn");
-  await new Promise((resolve) => setTimeout(resolve, 800));
+  await wait(800);
   const collapsed = await width();
   const stored = await page.evaluate(() => {
     try { return localStorage.getItem("aura.sidebarCollapsed"); } catch (error) { return "unavailable"; }
   });
 
   await page.reload({ waitUntil: "networkidle0" });
-  await new Promise((resolve) => setTimeout(resolve, 900));
+  await wait(900);
   const persisted = await width();
   const expandVisible = await page.evaluate(() => {
     const rail = document.querySelector(".rail-top");
@@ -52,20 +53,55 @@ function assert(condition, message) {
   });
 
   await page.click("#expand-btn");
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await wait(700);
   await page.click("#export-toggle");
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await wait(300);
   const options = await page.$$eval("#export-menu [data-export-mode]", (nodes) => nodes.map((n) => n.dataset.exportMode));
   await page.click('[data-export-mode="bilingual"]');
-  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  const hudAt = async () =>
+    page.evaluate(() => {
+      const hud = document.getElementById("export-hud");
+      return {
+        visible: !hud.hidden,
+        step: hud.dataset.step || "",
+        title: document.getElementById("hud-title").textContent,
+        percent: document.getElementById("hud-pct").textContent,
+      };
+    });
+
+  const exportStates = [];
+  for (let index = 0; index < 24; index += 1) {
+    const state = await hudAt();
+    if (!exportStates.length || exportStates.at(-1).step !== state.step) {
+      exportStates.push(state);
+    }
+    await wait(110);
+  }
+  await wait(1000);
+  await wait(3000);
+  const hudHidden = await page.evaluate(() => document.getElementById("export-hud").hidden);
+
   const exportState = await page.evaluate(() => ({
     stored: localStorage.getItem("aura.exportMode"),
     label: document.getElementById("export-btn").textContent.trim(),
-    menuHidden: document.getElementById("export-menu").hidden,
   }));
 
+  const aiState = () =>
+    page.evaluate(() => {
+      const row = [...document.querySelectorAll(".page .seg")].find((node) => node.dataset.aiState);
+      return row ? row.dataset.aiState : "idle";
+    });
+
   await page.click("[data-ai]");
-  await new Promise((resolve) => setTimeout(resolve, 1400));
+  const aiStates = [await aiState()];
+  await wait(430);
+  aiStates.push(await aiState());
+  await wait(700);
+  aiStates.push(await aiState());
+  await wait(900);
+  aiStates.push(await aiState());
+  await wait(1800);
   const inlineFilled = await page.evaluate(() =>
     [...document.querySelectorAll(".tgt")].some((node) => node.textContent.includes("产品手册"))
   );
@@ -77,7 +113,10 @@ function assert(condition, message) {
     expandVisible,
     tips,
     exportOptions: options,
+    exportStates,
+    hudHidden,
     exportState,
+    aiStates,
     inlineFilled,
     errors,
   };
@@ -90,9 +129,16 @@ function assert(condition, message) {
   assert(expandVisible, "收起后展开按钮不可见");
   assert(tips >= 8, `悬浮提示太少：${tips}`);
   assert(options.includes("translation") && options.includes("bilingual"), "导出方式缺项");
+  assert(exportStates[0].step === "collect", `导出起始态不对：${exportStates[0].step}`);
+  assert(exportStates.some((state) => state.step === "check"), "导出缺少检查中间态");
+  assert(exportStates.some((state) => state.step === "write"), "导出缺少写文件中间态");
+  assert(exportStates.at(-1).step === "done" && exportStates.at(-1).percent === "100%", "导出终态不对");
+  assert(hudHidden, "导出完成后进度卡没有收起");
   assert(exportState.stored === "bilingual", "导出方式没有记住");
   assert(exportState.label.includes("对照"), "导出按钮没有反映当前方式");
-  assert(inlineFilled, "行内 AI 没有填入译文");
+  assert(aiStates[0] === "reading", `AI 起始态不对：${aiStates[0]}`);
+  assert(aiStates.includes("translating") && aiStates.includes("writing") && aiStates.includes("done"), `AI 中间态不全：${aiStates}`);
+  assert(inlineFilled, "AI 没有填入译文");
   assert(errors.length === 0, `控制台报错：${errors.join(" | ")}`);
 
   await browser.close();
