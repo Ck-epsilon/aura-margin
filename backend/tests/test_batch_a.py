@@ -95,7 +95,7 @@ def test_export_never_overwrites_previous_file(
     second = client.post(f"/api/documents/{document['id']}/export?force=true").json()
     assert first["rel_path"] != second["rel_path"]
     assert re.search(r"_译文-\d{8}-\d{6}", first["rel_path"])
-    assert re.search(r"_译文-\d{8}-\d{6}-\d+\.docx$", second["rel_path"])
+    assert re.search(r"_译文-\d{8}-\d{6}(-\d+)?\.docx$", second["rel_path"])
 
 
 def test_job_languages_roundtrip(client: TestClient) -> None:

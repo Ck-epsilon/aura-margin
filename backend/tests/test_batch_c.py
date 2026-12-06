@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from docx import Document
 from fastapi.testclient import TestClient
+
+from tests.test_translate import FakeGateway, use_gateway
 
 
 def make_job(client: TestClient, **overrides) -> dict:
@@ -124,3 +127,85 @@ def test_client_merge_moves_jobs_and_rules(client: TestClient) -> None:
         assert conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 1
         rule = conn.execute("SELECT client_id FROM pricing_rules WHERE id = 'pr-1'").fetchone()
     assert rule["client_id"] == second["client_id"]
+
+
+def _doc_text(path: str) -> str:
+    document = Document(path)
+    return "\n".join(paragraph.text for paragraph in document.paragraphs)
+
+
+def test_review_flag_and_reviewed_only_export(
+    client: TestClient, upload_doc, sample_docx: Path
+) -> None:
+    job = make_job(client)
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+    segments = client.get(f"/api/documents/{document['id']}/segments").json()
+
+    first, second = segments[2], segments[3]
+    client.patch(
+        f"/api/segments/{first['id']}",
+        json={"target_text": "已审译文", "reviewed": True},
+    )
+    client.patch(f"/api/segments/{second['id']}", json={"target_text": "未审译文"})
+
+    reviewed = client.post(
+        f"/api/documents/{document['id']}/review",
+        json={"segment_ids": [first["id"]], "reviewed": True},
+    ).json()
+    assert reviewed["reviewed"] >= 1
+
+    exported = client.post(f"/api/documents/{document['id']}/export?reviewed_only=true&force=true")
+    assert exported.status_code == 200, exported.text
+    text = _doc_text(exported.json()["path"])
+    assert "已审译文" in text
+    assert "未审译文" not in text
+
+
+def test_reviewed_only_without_reviewed_segments_is_rejected(
+    client: TestClient, upload_doc, sample_docx: Path
+) -> None:
+    job = make_job(client)
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+    segments = client.get(f"/api/documents/{document['id']}/segments").json()
+    client.patch(f"/api/segments/{segments[2]['id']}", json={"target_text": "译文"})
+
+    response = client.post(f"/api/documents/{document['id']}/export?reviewed_only=true&force=true")
+    assert response.status_code == 400
+    assert "已审" in response.json()["detail"]
+
+
+def test_batch_limit_raised_and_continues_after_error(
+    client: TestClient, upload_doc, sample_docx: Path
+) -> None:
+    job = make_job(client)
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+
+    too_many = client.post(f"/api/documents/{document['id']}/translate", json={"limit": 51})
+    assert too_many.status_code == 422
+
+    use_gateway(client, FakeGateway("批量译文", fail_at=2))
+    result = client.post(
+        f"/api/documents/{document['id']}/translate", json={"limit": 5}
+    ).json()
+    assert result["translated"] == 4
+    assert len(result["errors"]) == 1
+
+
+def test_translate_context_is_configurable(
+    client: TestClient, upload_doc, sample_docx: Path
+) -> None:
+    job = make_job(client)
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+    segments = client.get(f"/api/documents/{document['id']}/segments").json()
+
+    saved = client.put("/api/settings/translate", json={"context": 2}).json()
+    assert saved == {"context": 2}
+    assert client.get("/api/settings").json()["translate"]["context"] == 2
+
+    gateway = FakeGateway("带上下文的译文")
+    use_gateway(client, gateway)
+    client.post(f"/api/segments/{segments[3]['id']}/translate")
+
+    prompt = gateway.calls[0][1]["content"]
+    assert segments[1]["source_text"] in prompt
+    assert segments[2]["source_text"] in prompt

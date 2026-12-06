@@ -13,6 +13,9 @@ DEFAULT_EXPORT_FONT = {"family": "", "size_pt": None}
 MAIL_AUTO_KEY = "mail.auto"
 DEFAULT_MAIL_AUTO = {"enabled": False, "interval_minutes": 5}
 
+TRANSLATE_KEY = "translate.prefs"
+DEFAULT_TRANSLATE = {"context": 1}
+
 SIZE_RANGE = (6.0, 48.0)
 
 
@@ -69,3 +72,31 @@ def write_mail_auto(db: Database, enabled: bool, interval_minutes: int) -> dict:
             (MAIL_AUTO_KEY, value, now_iso()),
         )
     return {"enabled": enabled, "interval_minutes": interval}
+
+
+def read_translate_prefs(db: Database) -> dict:
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (TRANSLATE_KEY,)).fetchone()
+    config = dict(DEFAULT_TRANSLATE)
+    if row is not None:
+        try:
+            data = json.loads(row["value"])
+        except json.JSONDecodeError:
+            data = {}
+        try:
+            config["context"] = int(data.get("context", 1))
+        except (TypeError, ValueError):
+            config["context"] = 1
+    config["context"] = max(0, min(3, config["context"]))
+    return config
+
+
+def write_translate_prefs(db: Database, context: int) -> dict:
+    value = max(0, min(3, int(context)))
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (TRANSLATE_KEY, json.dumps({"context": value}), now_iso()),
+        )
+    return {"context": value}

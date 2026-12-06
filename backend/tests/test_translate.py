@@ -84,12 +84,12 @@ def test_batch_translate_respects_limit(client: TestClient, upload_doc, sample_d
     assert second["remaining"] == 4
 
 
-def test_batch_stops_on_error(client: TestClient, upload_doc, sample_docx: Path) -> None:
+def test_batch_continues_after_error(client: TestClient, upload_doc, sample_docx: Path) -> None:
     document, _segments = prepare(client, upload_doc, sample_docx)
     use_gateway(client, FakeGateway("好的", fail_at=2))
 
     data = client.post(f"/api/documents/{document['id']}/translate", json={"limit": 3}).json()
-    assert data["translated"] == 1
+    assert data["translated"] == 2
     assert len(data["errors"]) == 1
     assert "限流" in data["errors"][0]["message"]
 

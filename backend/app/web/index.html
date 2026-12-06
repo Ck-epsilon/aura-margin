@@ -340,6 +340,7 @@
   .ai-status { font-size: 12px; color: var(--muted); }
   .target-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
   .mini { font-size: 11px; padding: 2px 8px; }
+  .mini.on { border-color: var(--ok); color: var(--ok); }
 
   .sheet {
     position: fixed;
@@ -547,6 +548,15 @@
           <span>思考强度</span>
           <select id="llm-effort"></select>
         </label>
+        <label class="field">
+          <span>上下文段数（前后各几段）</span>
+          <select id="translate-context">
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </label>
         <p class="muted small" id="llm-provider-note" style="margin:8px 0 0"></p>
         <div class="row">
           <button type="button" id="llm-save">保存</button>
@@ -632,6 +642,9 @@
           <button type="button" id="reply-btn">回信</button>
           <button type="button" id="replace-btn">替换</button>
           <button type="button" id="upload-btn">导入文件</button>
+          <label class="muted small" style="display:flex;align-items:center;gap:4px;flex:none">
+            <input type="checkbox" id="export-reviewed" style="width:auto" /> 只导已审
+          </label>
           <button type="button" class="primary" id="export-btn">导出</button>
         </div>
         <div class="docs" id="doc-list" hidden></div>
@@ -997,6 +1010,7 @@
         ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
       );
       $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
+      $("translate-context").value = String((data.translate && data.translate.context) ?? 1);
       syncLlmProvider(false);
 
       state.pricingRules = await api("/api/pricing-rules");
@@ -1356,6 +1370,12 @@
           el("div", { class: "target-wrap" },
             el("div", { class: "target-tools" },
               el("button", {
+                class: "mini" + (segment.reviewed ? " on" : ""),
+                type: "button",
+                title: segment.reviewed ? "标记为未审" : "标记为已审",
+                onclick: () => toggleReview(segment),
+              }, segment.reviewed ? "✓" : "审"),
+              el("button", {
                 class: "mini",
                 type: "button",
                 title: "用模型译这一段，结果会直接写进译文框",
@@ -1371,6 +1391,20 @@
         rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
       }
       container.replaceChildren(...rows);
+    }
+
+    async function toggleReview(segment) {
+      if (!state.doc) return;
+      try {
+        await api(`/api/documents/${state.doc.id}/review`, {
+          method: "POST",
+          body: JSON.stringify({ segment_ids: [segment.id], reviewed: !segment.reviewed }),
+        });
+        segment.reviewed = segment.reviewed ? 0 : 1;
+        renderSegments();
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function saveSegment(segment, value) {
@@ -1421,7 +1455,10 @@
       const button = $("export-btn");
       button.disabled = true;
       try {
-        const query = forced ? "?force=true" : "";
+        const params = [];
+        if (forced) params.push("force=true");
+        if ($("export-reviewed").checked) params.push("reviewed_only=true");
+        const query = params.length ? `?${params.join("&")}` : "";
         const data = await api(`/api/documents/${state.doc.id}/export${query}`, { method: "POST" });
         const report = data.report;
         const parts = [`已导出：${data.rel_path}`];
@@ -1703,12 +1740,11 @@
         for (;;) {
           const data = await api(`/api/documents/${state.doc.id}/translate`, {
             method: "POST",
-            body: JSON.stringify({ limit: 5 }),
+            body: JSON.stringify({ limit: 10 }),
           });
           total += data.translated;
           if (data.errors.length) {
-            toast(data.errors[0].message, "error");
-            break;
+            toast(`${data.errors.length} 段失败：${data.errors[0].message}`, "error");
           }
           if (data.translated === 0) break;
           $("ai-status").textContent = `AI 已译 ${total} 段，剩 ${data.remaining} 段`;
@@ -2556,6 +2592,17 @@
       $("llm-save").addEventListener("click", () => saveLlm());
       $("llm-test").addEventListener("click", () => testLlm());
       $("llm-provider").addEventListener("change", () => syncLlmProvider(true));
+      $("translate-context").addEventListener("change", async () => {
+        try {
+          await api("/api/settings/translate", {
+            method: "PUT",
+            body: JSON.stringify({ context: Number($("translate-context").value) }),
+          });
+          toast("上下文段数已保存", "ok");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
       $("assets-btn").addEventListener("click", () => openAssets());
       $("assets-close").addEventListener("click", () => {
         $("assets-sheet").hidden = true;

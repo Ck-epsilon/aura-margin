@@ -12,8 +12,10 @@ from app.store.preferences import (
     SIZE_RANGE,
     read_export_font,
     read_mail_auto,
+    read_translate_prefs,
     write_export_font,
     write_mail_auto,
+    write_translate_prefs,
 )
 
 router = APIRouter()
@@ -46,6 +48,10 @@ class MailAutoUpdate(BaseModel):
     interval_minutes: int = Field(default=5, ge=1, le=1440)
 
 
+class TranslateUpdate(BaseModel):
+    context: int = Field(default=1, ge=0, le=3)
+
+
 def _rules(db: Database) -> list[dict]:
     with db.session() as conn:
         rows = conn.execute(
@@ -70,7 +76,18 @@ def get_settings(request: Request) -> dict:
         "llm": _llm_view(request),
         "llm_providers": all_providers(),
         "mail_auto": read_mail_auto(db),
+        "translate": read_translate_prefs(db),
     }
+
+
+@router.get("/settings/translate")
+def get_translate_prefs(request: Request) -> dict:
+    return read_translate_prefs(request.app.state.db)
+
+
+@router.put("/settings/translate")
+def update_translate_prefs(payload: TranslateUpdate, request: Request) -> dict:
+    return write_translate_prefs(request.app.state.db, payload.context)
 
 
 @router.get("/settings/mail-auto")

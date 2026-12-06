@@ -10,12 +10,13 @@ from app.core.util import now_iso
 from app.llm.gateway import LlmError
 from app.llm.service import translate_text
 from app.store.db import Database
+from app.store.preferences import read_translate_prefs
 
 router = APIRouter()
 
 
 class BatchRequest(BaseModel):
-    limit: int = Field(default=5, ge=1, le=5)
+    limit: int = Field(default=10, ge=1, le=50)
 
 
 def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
@@ -30,20 +31,22 @@ def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
     return terms
 
 
-def _context(conn, document_id: str, seq_index: int) -> tuple[str, str]:
+def _context(conn, document_id: str, seq_index: int, window: int = 1) -> tuple[str, str]:
+    if window <= 0:
+        return "", ""
     before = conn.execute(
         "SELECT source_text FROM segments WHERE document_id = ? AND seq_index < ?"
-        " ORDER BY seq_index DESC LIMIT 1",
-        (document_id, seq_index),
-    ).fetchone()
+        " ORDER BY seq_index DESC LIMIT ?",
+        (document_id, seq_index, window),
+    ).fetchall()
     after = conn.execute(
         "SELECT source_text FROM segments WHERE document_id = ? AND seq_index > ?"
-        " ORDER BY seq_index LIMIT 1",
-        (document_id, seq_index),
-    ).fetchone()
+        " ORDER BY seq_index LIMIT ?",
+        (document_id, seq_index, window),
+    ).fetchall()
     return (
-        before["source_text"] if before else "",
-        after["source_text"] if after else "",
+        "\n".join(row["source_text"] for row in reversed(before)),
+        "\n".join(row["source_text"] for row in after),
     )
 
 
@@ -70,7 +73,8 @@ def translate_segment(segment_id: int, request: Request) -> dict:
             raise HTTPException(status_code=404, detail="找不到这个段落")
         if not row["source_text"].strip():
             raise HTTPException(status_code=400, detail="这一段没有原文，不用翻译")
-        before, after = _context(conn, row["document_id"], row["seq_index"])
+        window = read_translate_prefs(db)["context"]
+        before, after = _context(conn, row["document_id"], row["seq_index"], window)
 
     try:
         text, cached = translate_text(
@@ -129,8 +133,10 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
             " AND TRIM(source_text) <> '' ORDER BY seq_index",
             (document_id,),
         ).fetchall()
+        window = read_translate_prefs(db)["context"]
         pending = [
-            (row, *_context(conn, document_id, row["seq_index"])) for row in rows[: payload.limit]
+            (row, *_context(conn, document_id, row["seq_index"], window))
+            for row in rows[: payload.limit]
         ]
 
     translated = 0
@@ -149,7 +155,9 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
             )
         except LlmError as exc:
             errors.append({"anchor": row["anchor"], "message": str(exc)})
-            break
+            if len(errors) >= 5:
+                break
+            continue
         with db.session() as conn:
             conn.execute(
                 "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",

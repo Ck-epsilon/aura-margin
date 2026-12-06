@@ -27,6 +27,12 @@ MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 class SegmentUpdate(BaseModel):
     target_text: str = Field(default="", max_length=200_000)
     origin: str = Field(default="human", max_length=32)
+    reviewed: bool | None = None
+
+
+class ReviewRequest(BaseModel):
+    segment_ids: list[int] | None = None
+    reviewed: bool = True
 
 
 class CountPreview(BaseModel):
@@ -131,27 +137,58 @@ def update_segment(segment_id: int, payload: SegmentUpdate, request: Request) ->
         row = conn.execute("SELECT * FROM segments WHERE id = ?", (segment_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="找不到这个段落")
-        if row["target_text"] == payload.target_text:
+        reviewed = int(payload.reviewed) if payload.reviewed is not None else row["reviewed"]
+        if row["target_text"] == payload.target_text and reviewed == row["reviewed"]:
             return dict(row)
-        revision_no = conn.execute(
-            "SELECT COALESCE(MAX(revision_no), 0) AS value FROM segment_revisions WHERE segment_id = ?",
-            (segment_id,),
-        ).fetchone()["value"]
+        if row["target_text"] != payload.target_text:
+            revision_no = conn.execute(
+                "SELECT COALESCE(MAX(revision_no), 0) AS value FROM segment_revisions WHERE segment_id = ?",
+                (segment_id,),
+            ).fetchone()["value"]
+            conn.execute(
+                "INSERT INTO segment_revisions (segment_id, revision_no, text, origin, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (segment_id, revision_no + 1, payload.target_text, payload.origin, now),
+            )
         conn.execute(
-            "UPDATE segments SET target_text = ?, updated_at = ? WHERE id = ?",
-            (payload.target_text, now, segment_id),
-        )
-        conn.execute(
-            "INSERT INTO segment_revisions (segment_id, revision_no, text, origin, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (segment_id, revision_no + 1, payload.target_text, payload.origin, now),
+            "UPDATE segments SET target_text = ?, reviewed = ?, updated_at = ? WHERE id = ?",
+            (payload.target_text, reviewed, now, segment_id),
         )
         updated = conn.execute("SELECT * FROM segments WHERE id = ?", (segment_id,)).fetchone()
     return dict(updated)
 
 
+@router.post("/documents/{document_id}/review")
+def review_segments(document_id: str, payload: ReviewRequest, request: Request) -> dict:
+    db: Database = request.app.state.db
+    document_row(db, document_id)
+    reviewed = 1 if payload.reviewed else 0
+    now = now_iso()
+    with db.session() as conn:
+        if payload.segment_ids:
+            placeholders = ",".join("?" for _ in payload.segment_ids)
+            conn.execute(
+                f"UPDATE segments SET reviewed = ?, updated_at = ? WHERE document_id = ?"
+                f" AND id IN ({placeholders})",
+                [reviewed, now, document_id, *payload.segment_ids],
+            )
+        else:
+            conn.execute(
+                "UPDATE segments SET reviewed = ?, updated_at = ? WHERE document_id = ?",
+                (reviewed, now, document_id),
+            )
+        row = conn.execute(
+            "SELECT COUNT(*) AS total, COALESCE(SUM(reviewed), 0) AS reviewed"
+            " FROM segments WHERE document_id = ?",
+            (document_id,),
+        ).fetchone()
+    return {"total": row["total"], "reviewed": row["reviewed"]}
+
+
 @router.post("/documents/{document_id}/export")
-def export_document(document_id: str, request: Request, force: bool = False) -> dict:
+def export_document(
+    document_id: str, request: Request, force: bool = False, reviewed_only: bool = False
+) -> dict:
     settings = request.app.state.settings
     db: Database = request.app.state.db
     document = document_row(db, document_id)
@@ -165,16 +202,21 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
         raise HTTPException(status_code=500, detail=f"读不了原始文件：{exc}") from exc
 
     facts = _document_facts(db, document_id, parsed)
-    if facts["untranslated"] and not force:
+    if facts["untranslated"] and not force and not reviewed_only:
         raise HTTPException(status_code=409, detail=facts)
 
     with db.session() as conn:
-        rows = conn.execute(
+        sql = (
             "SELECT anchor, target_text FROM segments"
-            " WHERE document_id = ? AND TRIM(target_text) <> '' ORDER BY seq_index",
-            (document_id,),
-        ).fetchall()
+            " WHERE document_id = ? AND TRIM(target_text) <> ''"
+        )
+        if reviewed_only:
+            sql += " AND reviewed = 1"
+        sql += " ORDER BY seq_index"
+        rows = conn.execute(sql, (document_id,)).fetchall()
     texts = {row["anchor"]: row["target_text"] for row in rows}
+    if reviewed_only and not texts:
+        raise HTTPException(status_code=400, detail="没有标记为已审的译文，先把段落标成已审再导出")
     if not texts:
         raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再导出")
 
