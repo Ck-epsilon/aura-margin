@@ -202,6 +202,11 @@ def _prune_delivery(output_dir: Path, job_id: str) -> None:
 
 @router.delete("/jobs/{job_id}/delivery-packs")
 def clear_delivery_packs(job_id: str, request: Request) -> dict:
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        job = conn.execute("SELECT id FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if job is None:
+            raise HTTPException(status_code=404, detail="找不到这个任务")
     output_dir = request.app.state.settings.root / "output" / "delivery"
     deleted = 0
     if output_dir.exists():

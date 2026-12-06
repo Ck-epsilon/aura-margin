@@ -145,3 +145,8 @@ def test_delivery_retention_and_cleanup(client: TestClient, sample_docx: Path, u
     assert cleared.status_code == 200
     assert cleared.json()["deleted"] == 1
     assert len(list(output.glob(f"交付包_{job['id']}_*.zip"))) == 0
+
+
+def test_clear_delivery_packs_rejects_unknown_job(client: TestClient) -> None:
+    response = client.delete("/api/jobs/does-not-exist/delivery-packs")
+    assert response.status_code == 404

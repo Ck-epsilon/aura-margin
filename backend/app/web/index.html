@@ -2540,6 +2540,7 @@
       state.job = null;
       state.doc = null;
       state.segments = [];
+      resetInspectorSelection();
       $("workspace").hidden = true;
       $("placeholder").hidden = true;
       $("task-board").hidden = false;
@@ -2783,6 +2784,7 @@
       state.doc = null;
       state.segments = [];
       state.quotePreview = null;
+      resetInspectorSelection();
       $("quote-sheet").hidden = true;
       $("check-sheet").hidden = true;
       renderJobs();
@@ -2820,6 +2822,7 @@
       state.doc = state.job.documents.find((doc) => doc.id === docId) || null;
       if (!state.doc) return;
       state.segments = await api(`/api/documents/${docId}/segments`);
+      resetInspectorSelection();
       syncTopbarDoc();
       state.previewLimit = 120;
       state.checkIssueCount = 0;
@@ -2978,6 +2981,14 @@
       const box = $("insp-draft");
       if (box) box.hidden = true;
       toast("已采用建议译文", "ok");
+    }
+
+    function resetInspectorSelection() {
+      state.inspectSegment = null;
+      state.inspectorDraft = null;
+      const draft = $("insp-draft");
+      if (draft) draft.hidden = true;
+      renderInspector();
     }
 
     function renderInspector() {
