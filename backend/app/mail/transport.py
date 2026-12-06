@@ -78,6 +78,48 @@ class ImapSmtpTransport:
         except OSError as exc:
             raise MailError(f"连不上 IMAP 服务器：{exc}") from exc
 
+    def fetch_unseen(self, limit: int = 50) -> list[tuple[str, bytes]]:
+        """只取未读邮件，按 UID 升序最多 N 封（旧的先处理）。"""
+        if not self.account.get("imap_host"):
+            raise MailError("还没填 IMAP 服务器")
+        if not self.is_oauth and not self.password:
+            raise MailError("还没填邮箱授权码")
+        try:
+            with imaplib.IMAP4_SSL(self.account["imap_host"], int(self.account["imap_port"])) as imap:
+                self._imap_login(imap)
+                imap.select(self.account.get("folder") or "INBOX")
+                status, data = imap.search(None, "UNSEEN")
+                if status != "OK":
+                    raise MailError("邮箱拒绝了这次查询")
+                indexes = (data[0] or b"").split()[:limit]
+                messages: list[tuple[str, bytes]] = []
+                for index in indexes:
+                    status, payload = imap.fetch(index, "(RFC822)")
+                    if status != "OK" or not payload or not payload[0]:
+                        continue
+                    messages.append((index.decode(), payload[0][1]))
+                return messages
+        except imaplib.IMAP4.error as exc:
+            raise MailError(f"登录或收信失败：{exc}") from exc
+        except OSError as exc:
+            raise MailError(f"连不上 IMAP 服务器：{exc}") from exc
+
+    def mark_seen(self, uids: list[str]) -> None:
+        if not uids:
+            return
+        if not self.account.get("imap_host"):
+            raise MailError("还没填 IMAP 服务器")
+        try:
+            with imaplib.IMAP4_SSL(self.account["imap_host"], int(self.account["imap_port"])) as imap:
+                self._imap_login(imap)
+                imap.select(self.account.get("folder") or "INBOX")
+                for uid in uids:
+                    imap.store(uid, "+FLAGS", r"(\Seen)")
+        except imaplib.IMAP4.error as exc:
+            raise MailError(f"标记已读失败：{exc}") from exc
+        except OSError as exc:
+            raise MailError(f"连不上 IMAP 服务器：{exc}") from exc
+
     def send(self, raw: bytes, from_addr: str, to_addr: str) -> None:
         if not self.account.get("smtp_host"):
             raise MailError("还没填 SMTP 服务器")

@@ -13,6 +13,7 @@ from app.mail.service import sync_inbox
 from app.mail.tokens import store_tokens
 from app.mail.transport import ImapSmtpTransport, MailError, build_reply
 from app.store.db import Database
+from app.store.preferences import read_mail_error, write_mail_error
 from app.store.secrets import Secrets
 
 router = APIRouter()
@@ -61,9 +62,9 @@ def _account(db: Database) -> dict | None:
     return dict(row) if row else None
 
 
-def _view(account: dict | None, secrets: Secrets) -> dict:
+def _view(account: dict | None, secrets: Secrets, db: Database) -> dict:
     if account is None:
-        return {"configured": False}
+        return {"configured": False, "last_error": read_mail_error(db)}
     return {
         "configured": True,
         "id": account["id"],
@@ -83,13 +84,14 @@ def _view(account: dict | None, secrets: Secrets) -> dict:
         "default_target_lang": account["default_target_lang"],
         "has_password": bool(secrets.get(_secret_key(account["id"]))),
         "has_token": bool(secrets.get(f"mail_refresh:{account['id']}")),
+        "last_error": read_mail_error(db),
     }
 
 
 @router.get("/mail/account")
 def get_account(request: Request) -> dict:
     db: Database = request.app.state.db
-    return _view(_account(db), request.app.state.secrets)
+    return _view(_account(db), request.app.state.secrets, db)
 
 
 @router.put("/mail/account")
@@ -153,7 +155,7 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
             )
     if payload.password is not None:
         secrets.set(_secret_key(account_id), payload.password.strip())
-    return _view(_account(db), secrets)
+    return _view(_account(db), secrets, db)
 
 
 def _transport(request: Request):
@@ -256,9 +258,12 @@ def sync_mail(request: Request) -> dict:
     settings = request.app.state.settings
     account, transport = _transport(request)
     try:
-        return sync_inbox(db, settings, transport, account)
+        result = sync_inbox(db, settings, transport, account, limit=50)
     except MailError as exc:
+        write_mail_error(db, str(exc))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    write_mail_error(db, "")
+    return result
 
 
 @router.get("/mail/messages")
@@ -269,7 +274,23 @@ def list_messages(request: Request, limit: int = 30) -> list[dict]:
         rows = conn.execute(
             "SELECT * FROM mail_messages ORDER BY created_at DESC LIMIT ?", (limit,)
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [{**dict(row), "read": bool(row["read_at"])} for row in rows]
+
+
+@router.post("/mail/messages/{message_id}/read")
+def mark_message_read(message_id: str, request: Request) -> dict:
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        row = conn.execute(
+            "SELECT id, read_at FROM mail_messages WHERE id = ?", (message_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="找不到这封邮件")
+        if not row["read_at"]:
+            conn.execute(
+                "UPDATE mail_messages SET read_at = ? WHERE id = ?", (now_iso(), message_id)
+            )
+    return {"id": message_id, "read": True}
 
 
 @router.post("/jobs/{job_id}/reply")

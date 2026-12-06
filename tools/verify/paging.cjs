@@ -75,6 +75,9 @@ const puppeteer = require("puppeteer-core");
       dialogOpen: dialog.open,
       clientIdInsideDialog: dialog.contains(clientId),
       staleOauthButton: Boolean(document.getElementById("oauth-start")),
+      folderField: Boolean(document.getElementById("mail-folder")),
+      recentBox: Boolean(document.getElementById("mail-recent")),
+      termFolderButton: Boolean(document.getElementById("term-import-dir-btn")),
     };
   });
   await page.screenshot({ path: process.argv[4] || "ui-verify-dialog.png" });
@@ -92,6 +95,7 @@ const puppeteer = require("puppeteer-core");
       preview.columns === 2 && preview.pairs > 0 && preview.columnTops === 0 &&
       shortcutsOpen &&
       mail.dialogOpen && mail.clientIdInsideDialog && !mail.staleOauthButton &&
+      mail.folderField && mail.recentBox && mail.termFolderButton &&
       errors.length === 0,
   };
   console.log(JSON.stringify(result, null, 2));

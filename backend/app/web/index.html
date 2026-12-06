@@ -260,6 +260,25 @@
     background: transparent;
   }
   .load-more:hover { color: var(--text); border-color: var(--text); }
+  .mail-row {
+    display: grid;
+    grid-template-columns: 10px 1fr;
+    grid-template-rows: auto auto;
+    gap: 2px 8px;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  .mail-row:hover { border-color: var(--line-strong); }
+  .mail-row.unread { background: var(--panel-sunken); }
+  .mail-dot { grid-row: 1 / span 2; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: transparent; }
+  .mail-row.unread .mail-dot { background: var(--signal); }
+  .mail-subject { font-size: 13px; }
+  .mail-meta { grid-column: 2; font-size: 11px; color: var(--muted); }
   .edition-badge {
     display: inline-block;
     margin-left: 8px;
@@ -860,7 +879,8 @@
             <input id="mail-smtp-port" type="number" style="width:84px" />
           </div>
         </label>
-        <label class="field"><span>只收这些发件人（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
+        <label class="field"><span>收件文件夹（IMAP，默认 INBOX）</span><input id="mail-folder" maxlength="100" placeholder="INBOX" /></label>
+        <label class="field"><span>只收这些邮箱地址（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
         <p class="muted small" style="margin:-2px 0 8px">只比对邮箱地址，例如 `a@b.com`；写信人显示名不参与匹配。</p>
         <label class="field"><span>关键词（逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
         <p class="muted small" style="margin:-2px 0 8px">主题或正文里包含任意一个关键词才建单。</p>
@@ -887,6 +907,9 @@
         </div>
         <p class="muted small" style="margin:-2px 0 8px">「收信」立即读最近 20 封；自动收信每隔 N 分钟读最近 10 封。未勾选自动收信时，后台完全不连邮箱。</p>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
+        <p class="muted small" id="mail-error" style="margin:4px 0 0;color:var(--danger)"></p>
+        <h3 class="sheet-sub">最近收信</h3>
+        <div id="mail-recent"></div>
         </details>
       </section>
       </details>
@@ -1104,6 +1127,8 @@
         <div class="row">
           <button type="button" id="term-template">下载模板</button>
           <button type="button" id="term-import-btn">导入 CSV / XLSX</button>
+          <button type="button" id="term-import-dir-btn">导入文件夹</button>
+          <input type="file" id="term-dir-input" webkitdirectory directory multiple hidden />
           <input type="file" id="term-import-file" accept=".csv,.xlsx" hidden />
         </div>
         <div class="row" style="margin-top:8px">
@@ -1488,6 +1513,7 @@
         $("mail-imap-port").value = mail.imap_port ?? 993;
         $("mail-smtp").value = mail.smtp_host || "";
         $("mail-smtp-port").value = mail.smtp_port ?? 465;
+        $("mail-folder").value = mail.folder || "INBOX";
         $("mail-allow").value = mail.allow_senders || "";
         $("mail-keywords").value = mail.keywords || "";
         $("mail-client-id").value = mail.client_id || "";
@@ -1503,6 +1529,46 @@
         ? `已配置 ${mail.email}`
         : "未配置";
       syncMailRegister(Boolean(mail.configured && mail.has_token));
+      $("mail-error").textContent = mail.last_error && mail.last_error.message
+        ? `上次自动收信失败（${(mail.last_error.at || "").slice(0, 16).replace("T", " ")}）：${mail.last_error.message}`
+        : "";
+      if (mail.configured) await loadMailMessages();
+    }
+
+    async function loadMailMessages() {
+      const box = $("mail-recent");
+      try {
+        const rows = await api("/api/mail/messages?limit=10");
+        if (!rows.length) {
+          box.replaceChildren(el("p", { class: "muted small", text: "还没有收过信。" }));
+          return;
+        }
+        box.replaceChildren(
+          ...rows.map((row) =>
+            el("button", {
+              type: "button",
+              class: "mail-row" + (row.read ? "" : " unread"),
+              onclick: async () => {
+                if (!row.read) {
+                  await api(`/api/mail/messages/${row.id}/read`, { method: "POST" });
+                  await loadMailMessages();
+                }
+              },
+            },
+              el("span", { class: "mail-dot" }),
+              el("span", { class: "mail-subject", text: row.subject || "(无主题)" }),
+              el("span", {
+                class: "mail-meta",
+                text: `${row.sender} · ${row.status === "job_created" ? "已建单" : "已忽略"}${
+                  row.reason ? `（${row.reason}）` : ""
+                }`,
+              })
+            )
+          )
+        );
+      } catch (error) {
+        box.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
     }
 
     function syncMailRegister(hasToken) {
@@ -1548,6 +1614,7 @@
         imap_port: Number($("mail-imap-port").value) || 993,
         smtp_host: $("mail-smtp").value.trim(),
         smtp_port: Number($("mail-smtp-port").value) || 465,
+        folder: $("mail-folder").value.trim() || "INBOX",
         allow_senders: $("mail-allow").value.trim(),
         keywords: $("mail-keywords").value.trim(),
         client_id: $("mail-client-id").value.trim(),
@@ -1653,8 +1720,10 @@
       try {
         const data = await api("/api/mail/sync", { method: "POST" });
         $("mail-status").textContent =
-          `收到 ${data.fetched} 封：新建 ${data.created} 个任务，忽略 ${data.ignored} 封，重复 ${data.skipped} 封`;
+          `处理 ${data.fetched} 封${data.mode === "unseen" ? "未读" : ""}：新建 ${data.created} 个任务，忽略 ${data.ignored} 封，重复 ${data.skipped} 封`;
         toast(`新建 ${data.created} 个任务`, "ok");
+        $("mail-error").textContent = "";
+        await loadMailMessages();
         await loadJobs();
       } catch (error) {
         $("mail-status").textContent = error.message;
@@ -2302,14 +2371,39 @@
 
     async function importTerms(file) {
       try {
-        const form = new FormData();
-        form.append("file", file);
-        const data = await api("/api/glossary/import", { method: "POST", body: form });
+        const data = await importTermsQuiet(file);
         toast(`导入 ${data.imported} 条，跳过 ${data.skipped} 条`, "ok");
         await loadTerms();
       } catch (error) {
         toast(error.message, "error");
       }
+    }
+
+    async function importTermsQuiet(file) {
+      const form = new FormData();
+      form.append("file", file);
+      return api("/api/glossary/import", { method: "POST", body: form });
+    }
+
+    async function importTermFolder(files) {
+      const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
+      if (!accepted.length) {
+        toast("文件夹里没有 .csv / .xlsx 术语表", "warn");
+        return;
+      }
+      let imported = 0;
+      let skipped = 0;
+      for (const file of accepted) {
+        try {
+          const data = await importTermsQuiet(file);
+          imported += data.imported;
+          skipped += data.skipped;
+        } catch (error) {
+          skipped += 1;
+        }
+      }
+      toast(`从 ${accepted.length} 个文件导入 ${imported} 条，跳过 ${skipped} 条`, "ok");
+      await loadTerms();
     }
 
     async function toggleReview(segment) {
@@ -3756,6 +3850,12 @@
         downloadTemplate("/api/templates/assets.xlsx", "asset-template.xlsx")
       );
       $("term-import-btn").addEventListener("click", () => $("term-import-file").click());
+      $("term-import-dir-btn").addEventListener("click", () => $("term-dir-input").click());
+      $("term-dir-input").addEventListener("change", (event) => {
+        const files = Array.from(event.target.files || []);
+        if (files.length) importTermFolder(files);
+        event.target.value = "";
+      });
       $("term-import-file").addEventListener("change", (event) => {
         const file = event.target.files[0];
         if (file) importTerms(file);

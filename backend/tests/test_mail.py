@@ -93,7 +93,7 @@ def test_sync_creates_job_with_attachment(client: TestClient) -> None:
     use_transport(client, FakeTransport([("1", build_mail())]))
 
     result = client.post("/api/mail/sync").json()
-    assert result == {"fetched": 1, "created": 1, "ignored": 0, "skipped": 0}
+    assert result == {"fetched": 1, "created": 1, "ignored": 0, "skipped": 0, "mode": "recent"}
 
     jobs = client.get("/api/jobs").json()
     assert len(jobs) == 1

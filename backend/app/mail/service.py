@@ -59,10 +59,13 @@ def create_job_from_message(db: Database, settings, parsed: ParsedMessage, accou
 
 
 def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20) -> dict:
-    messages = transport.fetch_recent(limit=limit)
+    """优先只处理未读邮件；旧 transport 没有 fetch_unseen 时退回最近 N 封。"""
+    unseen = hasattr(transport, "fetch_unseen")
+    messages = transport.fetch_unseen(limit=limit) if unseen else transport.fetch_recent(limit=limit)
     created = 0
     ignored = 0
     skipped = 0
+    processed_uids: list[str] = []
 
     for uid, raw in messages:
         parsed = parse_message(raw)
@@ -76,6 +79,7 @@ def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20
             ).fetchone()
         if exists:
             skipped += 1
+            processed_uids.append(uid)  # 已处理过的也标已读，避免每轮重复下载
             continue
 
         accepted, reason = passes_filter(account, parsed)
@@ -105,5 +109,15 @@ def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20
                     now_iso(),
                 ),
             )
+        processed_uids.append(uid)
 
-    return {"fetched": len(messages), "created": created, "ignored": ignored, "skipped": skipped}
+    if unseen and processed_uids and hasattr(transport, "mark_seen"):
+        transport.mark_seen(processed_uids)
+
+    return {
+        "fetched": len(messages),
+        "created": created,
+        "ignored": ignored,
+        "skipped": skipped,
+        "mode": "unseen" if unseen else "recent",
+    }

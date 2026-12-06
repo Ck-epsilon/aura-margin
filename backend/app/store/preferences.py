@@ -20,6 +20,7 @@ PROMPT_KEY = "translate.prompt"
 DEFAULT_PROMPT = {"preset": "general", "custom": ""}
 
 EDITION_KEY = "app.edition"
+MAIL_ERROR_KEY = "mail.last_error"
 
 SIZE_RANGE = (6.0, 48.0)
 
@@ -154,3 +155,25 @@ def write_edition_override(db: Database, name: str) -> str:
             (EDITION_KEY, value, now_iso()),
         )
     return value
+
+
+def read_mail_error(db: Database) -> dict:
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (MAIL_ERROR_KEY,)).fetchone()
+    if not row or not row["value"]:
+        return {"at": "", "message": ""}
+    try:
+        data = json.loads(row["value"])
+    except ValueError:
+        return {"at": "", "message": ""}
+    return {"at": data.get("at", ""), "message": data.get("message", "")}
+
+
+def write_mail_error(db: Database, message: str) -> None:
+    payload = {"at": now_iso(), "message": (message or "")[:500]}
+    with db.session() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (MAIL_ERROR_KEY, "" if not message else json.dumps(payload, ensure_ascii=False), now_iso()),
+        )

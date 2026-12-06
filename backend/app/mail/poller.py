@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from app.mail.service import sync_inbox
-from app.store.preferences import read_mail_auto
+from app.store.preferences import read_mail_auto, write_mail_error
 
 
 def poll_once(app) -> dict | None:
@@ -24,7 +24,13 @@ def poll_once(app) -> dict | None:
         return None
     account = dict(row)
     transport = app.state.mail_transport_factory(account)
-    return sync_inbox(db, app.state.settings, transport, account, limit=10)
+    try:
+        result = sync_inbox(db, app.state.settings, transport, account, limit=50)
+    except Exception as exc:  # noqa: BLE001
+        write_mail_error(db, str(exc))
+        raise
+    write_mail_error(db, "")
+    return result
 
 
 def start_poller(app) -> threading.Thread:
