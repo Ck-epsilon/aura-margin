@@ -17,6 +17,7 @@ from app.api import mail as mail_api
 from app.api import pricing as pricing_api
 from app.api import settings as settings_api
 from app.api import system as system_api
+from app.api import templates as templates_api
 from app.api import translate as translate_api
 from app.config import APP_NAME, APP_VERSION, Settings, load_settings
 from app.core.maintenance import health_report
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mail_api,
         glossary_api,
         system_api,
+        templates_api,
     ):
         app.include_router(module.router, prefix="/api")
 

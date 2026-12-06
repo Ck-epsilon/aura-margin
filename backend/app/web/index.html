@@ -214,6 +214,22 @@
   }
   details.inline-more > summary::-webkit-details-marker { display: none; }
   details.inline-more > summary:hover { color: inherit; }
+  .preview-doc {
+    max-width: 780px;
+    margin: 16px auto 60px;
+    padding: 36px 44px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    line-height: 1.85;
+  }
+  .preview-head { margin-bottom: 22px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .preview-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+  .preview-block { margin-bottom: 16px; cursor: text; }
+  .preview-src { font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+  .preview-tgt { font-size: 14px; margin-top: 4px; white-space: pre-wrap; }
+  .preview-tgt.empty { color: var(--muted); font-style: italic; }
+
   .job {
     display: block;
     width: 100%;
@@ -719,6 +735,10 @@
             <div class="flags" id="doc-flags"></div>
           </div>
           <div class="spacer"></div>
+          <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none">
+            <button type="button" data-view="edit">编辑</button>
+            <button type="button" data-view="preview">预览</button>
+          </div>
           <div class="counts" id="counts">—</div>
           <span class="ai-status" id="ai-status"></span>
           <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
@@ -845,7 +865,11 @@
         <div class="row">
           <button type="button" id="assets-scan">扫描</button>
           <button type="button" class="primary" id="assets-import">导入</button>
+          <button type="button" id="assets-template">下载模板</button>
         </div>
+        <p class="muted small" style="margin:8px 0 0">
+          模板只说明格式；导入仍是选文件夹扫描。翻译时程序会按原文关键词自动检索老底，把相近句对作为参考译法带进提示词。
+        </p>
         <p class="muted small" id="assets-status" style="margin:8px 0"></p>
         <div id="assets-preview"></div>
 
@@ -898,6 +922,14 @@
       </div>
       <div class="sheet-body">
         <div class="row">
+          <button type="button" id="term-template">下载模板</button>
+          <button type="button" id="term-import-btn">导入 CSV / XLSX</button>
+          <input type="file" id="term-import-file" accept=".csv,.xlsx" hidden />
+        </div>
+        <p class="muted small" style="margin:8px 0 0">
+          导入后，翻译时程序会自动匹配原文里的术语并强制按词表译；这是规则匹配，不是让模型自己判断。
+        </p>
+        <div class="row" style="margin-top:12px">
           <input id="term-source" placeholder="原文词，如 payment" maxlength="100" />
           <input id="term-target" placeholder="规定译法，如 付款" maxlength="100" />
           <button type="button" class="primary" id="term-save">保存</button>
@@ -1004,7 +1036,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [] };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit" };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1515,6 +1547,10 @@
     }
 
     function renderSegments() {
+      if (state.view === "preview") {
+        renderPreview();
+        return;
+      }
       const container = $("segment-list");
       const limit = 800;
       const visible = state.segments.slice(0, limit);
@@ -1558,6 +1594,78 @@
         rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
       }
       container.replaceChildren(...rows);
+    }
+
+    function syncViewButtons() {
+      document.querySelectorAll("#view-switch button").forEach((button) => {
+        button.classList.toggle("active", button.dataset.view === state.view);
+      });
+    }
+
+    function renderPreview() {
+      const blocks = state.segments.map((segment) =>
+        el("div", { class: "preview-block", onclick: () => jumpToSegment(segment.id) },
+          el("div", { class: "preview-src", text: segment.source_text }),
+          el("div", {
+            class: "preview-tgt" + (segment.target_text.trim() ? "" : " empty"),
+            text: segment.target_text.trim() || "（未译）",
+          })
+        )
+      );
+      $("segment-list").replaceChildren(
+        el("div", { class: "preview-doc" },
+          el("div", { class: "preview-head" },
+            el("div", { class: "preview-title", text: state.doc ? state.doc.filename : "" }),
+            el("div", {
+              class: "muted small",
+              text: `${state.segments.length} 段 · 点任意段落回到编辑`,
+            })
+          ),
+          ...blocks
+        )
+      );
+    }
+
+    function jumpToSegment(segmentId) {
+      state.view = "edit";
+      localStorage.setItem("aura.view", "edit");
+      syncViewButtons();
+      renderSegments();
+      const row = document.querySelector(`[data-segment="${segmentId}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center" });
+      const area = row.querySelector("textarea");
+      if (area) area.focus();
+    }
+
+    async function downloadTemplate(path, filename) {
+      try {
+        const response = await fetch(path, { headers: { "X-Studio-Token": studio.token } });
+        if (!response.ok) throw new Error("下载失败");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function importTerms(file) {
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        const data = await api("/api/glossary/import", { method: "POST", body: form });
+        toast(`导入 ${data.imported} 条，跳过 ${data.skipped} 条`, "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function toggleReview(segment) {
@@ -2963,6 +3071,26 @@
         $("glossary-sheet").hidden = true;
       });
       $("term-save").addEventListener("click", () => saveTerm());
+      $("term-template").addEventListener("click", () =>
+        downloadTemplate("/api/templates/glossary.csv", "glossary-template.csv")
+      );
+      $("assets-template").addEventListener("click", () =>
+        downloadTemplate("/api/templates/assets.xlsx", "asset-template.xlsx")
+      );
+      $("term-import-btn").addEventListener("click", () => $("term-import-file").click());
+      $("term-import-file").addEventListener("change", (event) => {
+        const file = event.target.files[0];
+        if (file) importTerms(file);
+        event.target.value = "";
+      });
+      $("view-switch").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-view]");
+        if (!button) return;
+        state.view = button.dataset.view;
+        localStorage.setItem("aura.view", state.view);
+        syncViewButtons();
+        renderSegments();
+      });
       $("replace-btn").addEventListener("click", () => openReplace());
       $("replace-close").addEventListener("click", () => {
         $("replace-sheet").hidden = true;
@@ -3024,6 +3152,7 @@
         loadCount();
       });
       fillLanguageSelects();
+      syncViewButtons();
       await loadSettings();
       await loadJobs();
     }
