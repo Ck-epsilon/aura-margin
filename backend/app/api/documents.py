@@ -119,7 +119,22 @@ async def upload_document(job_id: str, request: Request, file: UploadFile = File
         "document": document_row(db, result["document_id"]),
         "segment_count": result["segment_count"],
         "flags": result["flags"],
+        "duplicate": result.get("duplicate", False),
     }
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+def delete_document(document_id: str, request: Request) -> None:
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    document = document_row(db, document_id)
+    path = settings.root / document["rel_path"]
+    with db.session() as conn:
+        conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 @router.patch("/documents/{document_id}")
@@ -162,9 +177,12 @@ def update_segment(segment_id: int, payload: SegmentUpdate, request: Request) ->
                 detail={"message": "这一段已在别处改过", "current": dict(row)},
             )
         reviewed = int(payload.reviewed) if payload.reviewed is not None else row["reviewed"]
+        text_changed = row["target_text"] != payload.target_text
+        if text_changed and payload.reviewed is None:
+            reviewed = 0  # 改过译文就不再算已审
         if row["target_text"] == payload.target_text and reviewed == row["reviewed"]:
             return dict(row)
-        if row["target_text"] != payload.target_text:
+        if text_changed:
             revision_no = conn.execute(
                 "SELECT COALESCE(MAX(revision_no), 0) AS value FROM segment_revisions WHERE segment_id = ?",
                 (segment_id,),

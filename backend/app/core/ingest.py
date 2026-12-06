@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -29,6 +30,21 @@ def ingest_document(db: Database, settings, job_id: str, filename: str, data: by
     if suffix not in INGEST_SUFFIXES:
         raise IngestError("目前只支持 .docx / .xlsx / .pptx / .pdf 文件")
 
+    digest = hashlib.sha256(data).hexdigest()
+    with db.session() as conn:
+        existing = conn.execute(
+            "SELECT id FROM documents WHERE job_id = ? AND content_hash = ?",
+            (job_id, digest),
+        ).fetchone()
+    if existing is not None:
+        return {
+            "document_id": existing["id"],
+            "segment_count": 0,
+            "flags": [],
+            "filename": filename,
+            "duplicate": True,
+        }
+
     path = save_upload(settings, job_id, filename, data)
     try:
         parsed = parse_document(path)
@@ -40,8 +56,8 @@ def ingest_document(db: Database, settings, job_id: str, filename: str, data: by
     now = now_iso()
     with db.session() as conn:
         conn.execute(
-            "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags, created_at)"
-            " VALUES (?, ?, 'source', ?, ?, ?, ?, ?)",
+            "INSERT INTO documents (id, job_id, role, filename, rel_path, format, flags,"
+            " content_hash, created_at) VALUES (?, ?, 'source', ?, ?, ?, ?, ?, ?)",
             (
                 document_id,
                 job_id,
@@ -49,6 +65,7 @@ def ingest_document(db: Database, settings, job_id: str, filename: str, data: by
                 relative_to_root(settings, path),
                 suffix.lstrip("."),
                 json.dumps(parsed.flags, ensure_ascii=False),
+                digest,
                 now,
             ),
         )

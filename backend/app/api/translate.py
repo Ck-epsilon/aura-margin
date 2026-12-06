@@ -136,7 +136,8 @@ def translate_segment(segment_id: int, request: Request) -> dict:
 
     with db.session() as conn:
         conn.execute(
-            "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",
+            "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0, updated_at = ?"
+            " WHERE id = ?",
             (text, text, now_iso(), segment_id),
         )
         _record_ai_revision(conn, segment_id, text)
@@ -221,7 +222,8 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
             continue
         with db.session() as conn:
             conn.execute(
-                "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",
+                "UPDATE segments SET target_text = ?, ai_draft_text = ?, reviewed = 0,"
+                " updated_at = ? WHERE id = ?",
                 (text, text, now_iso(), row["id"]),
             )
             _record_ai_revision(conn, row["id"], text)

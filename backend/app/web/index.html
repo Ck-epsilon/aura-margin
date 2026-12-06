@@ -2830,8 +2830,7 @@
               el("span", { class: "muted small", text: payment.voided ? "已作废" : (payment.method || "—") }),
               payment.voided
                 ? null
-                : el("button", { type: "button", class: "mini", onclick: () => voidPayment(payment.id, job.id) }, "作废"),
-              el("button", { type: "button", class: "mini", onclick: () => deletePayment(payment.id) }, "删除")
+                : el("button", { type: "button", class: "mini", onclick: () => voidPayment(payment.id, job.id) }, "作废")
             )
           )
         );
@@ -2947,17 +2946,6 @@
         });
         toast("已记退款", "ok");
         await loadJobLedger(jobId);
-      } catch (error) {
-        toast(error.message, "error");
-      }
-    }
-
-    async function deletePayment(paymentId) {
-      try {
-        const data = await api(`/api/payments/${paymentId}`, { method: "DELETE" });
-        toast("已删除这笔", "ok");
-        await loadJobLedger(data.job.id);
-        await loadJobs();
       } catch (error) {
         toast(error.message, "error");
       }

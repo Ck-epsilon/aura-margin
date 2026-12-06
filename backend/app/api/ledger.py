@@ -24,6 +24,7 @@ class DeliverRequest(BaseModel):
     final_total_cents: int | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     fx_rate_to_cny: float = Field(default=1.0, gt=0, le=1000)
+    ignore_quote_expiry: bool = False
 
 
 class PaymentRequest(BaseModel):
@@ -111,12 +112,24 @@ def deliver(job_id: str, payload: DeliverRequest, request: Request) -> dict:
     if total is None:
         with db.session() as conn:
             quote = conn.execute(
-                "SELECT total_cents, currency FROM quotes WHERE job_id = ?"
+                "SELECT total_cents, currency, valid_until FROM quotes WHERE job_id = ?"
                 " ORDER BY version DESC LIMIT 1",
                 (job_id,),
             ).fetchone()
         if quote is None:
             raise HTTPException(status_code=400, detail="这单还没有报价，先报价或手动填应收金额")
+        if (
+            quote["valid_until"]
+            and quote["valid_until"] < date.today().isoformat()
+            and not payload.ignore_quote_expiry
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": f"最新报价已于 {quote['valid_until']} 过期，重新报价，或明确忽略有效期",
+                    "valid_until": quote["valid_until"],
+                },
+            )
         total = quote["total_cents"]
         if not payload.currency:
             currency = quote["currency"]
@@ -177,23 +190,18 @@ def void_payment(payment_id: int, payload: VoidRequest, request: Request) -> dic
 
 @router.delete("/payments/{payment_id}")
 def delete_payment(payment_id: int, request: Request) -> dict:
+    """删除改为作废：账目不再物理消失，留痕可查。"""
     db: Database = request.app.state.db
-    settings = request.app.state.settings
     with db.session() as conn:
         row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="找不到这笔收款")
-        job_id = row["job_id"]
-        receipt = row["receipt_path"]
-        conn.execute("DELETE FROM payments WHERE id = ?", (payment_id,))
-    if receipt:
-        path = settings.root / receipt
-        try:
-            path.unlink(missing_ok=True)
-        except OSError:
-            pass
-    _recompute(db, job_id)
-    return _ledger(db, job_id)
+        conn.execute(
+            "UPDATE payments SET voided_at = ?, void_reason = ? WHERE id = ?",
+            (now_iso(), "删除即作废", payment_id),
+        )
+    _recompute(db, row["job_id"])
+    return _ledger(db, row["job_id"])
 
 
 @router.post("/payments/{payment_id}/receipt")
