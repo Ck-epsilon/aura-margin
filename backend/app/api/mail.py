@@ -31,6 +31,8 @@ class AccountUpdate(BaseModel):
     allow_senders: str = Field(default="", max_length=1000)
     keywords: str = Field(default="", max_length=1000)
     client_id: str = Field(default="", max_length=200)
+    default_source_lang: str = Field(default="en", max_length=16)
+    default_target_lang: str = Field(default="zh", max_length=16)
     password: str | None = Field(default=None, max_length=200)
 
 
@@ -77,6 +79,8 @@ def _view(account: dict | None, secrets: Secrets) -> dict:
         "allow_senders": account["allow_senders"],
         "keywords": account["keywords"],
         "client_id": account["client_id"],
+        "default_source_lang": account["default_source_lang"],
+        "default_target_lang": account["default_target_lang"],
         "has_password": bool(secrets.get(_secret_key(account["id"]))),
         "has_token": bool(secrets.get(f"mail_refresh:{account['id']}")),
     }
@@ -100,7 +104,8 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
             conn.execute(
                 "UPDATE mail_accounts SET email = ?, provider = ?, auth_kind = ?, imap_host = ?,"
                 " imap_port = ?, smtp_host = ?, smtp_port = ?, username = ?, folder = ?,"
-                " allow_senders = ?, keywords = ?, client_id = ?, updated_at = ? WHERE id = ?",
+                " allow_senders = ?, keywords = ?, client_id = ?, default_source_lang = ?,"
+                " default_target_lang = ?, updated_at = ? WHERE id = ?",
                 (
                     payload.email.strip(),
                     payload.provider,
@@ -114,6 +119,8 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
                     payload.allow_senders.strip(),
                     payload.keywords.strip(),
                     payload.client_id.strip(),
+                    payload.default_source_lang,
+                    payload.default_target_lang,
                     now,
                     account_id,
                 ),
@@ -122,8 +129,8 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
             conn.execute(
                 "INSERT INTO mail_accounts (id, email, provider, auth_kind, imap_host, imap_port,"
                 " smtp_host, smtp_port, username, folder, allow_senders, keywords, client_id,"
-                " created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " default_source_lang, default_target_lang, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     account_id,
                     payload.email.strip(),
@@ -138,6 +145,8 @@ def save_account(payload: AccountUpdate, request: Request) -> dict:
                     payload.allow_senders.strip(),
                     payload.keywords.strip(),
                     payload.client_id.strip(),
+                    payload.default_source_lang,
+                    payload.default_target_lang,
                     now,
                     now,
                 ),
@@ -252,11 +261,16 @@ def reply_to_job(job_id: str, payload: ReplyRequest, request: Request) -> dict:
     attachments: list[tuple[str, bytes]] = []
     if payload.attach_output and document:
         source = settings.root / document["rel_path"]
-        output = source.parent.parent / "output" / f"{source.stem}_译文{source.suffix}"
-        if output.exists():
-            attachments.append((output.name, output.read_bytes()))
-        else:
+        output_dir = source.parent.parent / "output"
+        candidates = sorted(
+            output_dir.glob(f"{source.stem}_译文*{source.suffix}"),
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        )
+        if not candidates:
             raise HTTPException(status_code=400, detail="还没有导出译文，先导出再回信")
+        output = candidates[0]
+        attachments.append((output.name, output.read_bytes()))
 
     account, transport = _transport(request)
     original = SimpleNamespace(

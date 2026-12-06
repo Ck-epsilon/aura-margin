@@ -7,7 +7,9 @@
 已知边界（实测）：
 - 段内多个 run 格式不同时，回写会把整段拉平为第一个 run 的格式，解析阶段标
   `mixed_format`，由交稿检查提示人工确认。
-- 含超链接、域代码、内容控件、修订痕迹的段落不回写，原样保留并列入报告。
+- 含超链接、域代码、内容控件的段落不回写，原样保留并列入报告。
+- 含修订痕迹的文档先按「接受全部修订」处理再解析与回写（原文件不动），
+  删除的内容会被丢弃，插入的内容并回正文。
 - 脚注、批注、文本框不在本模块范围内，解析阶段以 flags 提示。
 """
 
@@ -48,6 +50,8 @@ W_CR = qn("w:cr")
 W_TXBX = qn("w:txbxContent")
 W_INS = qn("w:ins")
 W_DEL = qn("w:del")
+W_MOVEFROM = qn("w:moveFrom")
+W_MOVETO = qn("w:moveTo")
 W_DELTEXT = qn("w:delText")
 W_INSTR = qn("w:instrText")
 W_HYPERLINK = qn("w:hyperlink")
@@ -57,9 +61,11 @@ W_SDTCONTENT = qn("w:sdtContent")
 
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 TEXT_NODES = {W_T, W_TAB, W_BR, W_CR, W_DELTEXT}
-SKIP_SUBTREES = {W_TXBX, W_DEL, W_INS}
+SKIP_SUBTREES = {W_TXBX, W_DEL, W_INS, W_MOVEFROM, W_MOVETO}
 # 承载可见文字的容器。改写时整体替换，清空时整体移除。
-TEXT_CONTAINERS = {W_R, W_HYPERLINK, W_FLDSIMPLE, W_SDT, W_INS, W_DEL}
+TEXT_CONTAINERS = {W_R, W_HYPERLINK, W_FLDSIMPLE, W_SDT, W_INS, W_DEL, W_MOVETO, W_MOVEFROM}
+DELETIONS = (W_DEL, W_MOVEFROM)
+INSERTIONS = (W_INS, W_MOVETO)
 
 
 def paragraph_text(element) -> str:
@@ -100,6 +106,36 @@ def _run_texts(paragraph) -> list[tuple[str, str]]:
     return pairs
 
 
+def accept_revisions(document) -> int:
+    """按「接受全部修订」处理：删掉删除痕迹，把插入的内容并回正文。
+
+    解析与回写都先做这一步，两边的段落锚点才对得上；原文件不动，
+    导出件是接受修订后的版本。
+    """
+    roots = [document.element.body]
+    roots.extend(element for _, element in _header_footer_elements(document))
+    count = 0
+    for root in roots:
+        for tag in DELETIONS:
+            for node in root.findall(f".//{tag}"):
+                parent = node.getparent()
+                if parent is not None:
+                    parent.remove(node)
+                    count += 1
+        for tag in INSERTIONS:
+            for node in root.findall(f".//{tag}"):
+                parent = node.getparent()
+                if parent is None:
+                    continue
+                index = parent.index(node)
+                for child in list(node):
+                    parent.insert(index, child)
+                    index += 1
+                parent.remove(node)
+                count += 1
+    return count
+
+
 def _blocked_reason(paragraph) -> str | None:
     if paragraph.find(f".//{W_HYPERLINK}") is not None:
         return "含超链接"
@@ -107,8 +143,6 @@ def _blocked_reason(paragraph) -> str | None:
         return "含域代码"
     if paragraph.find(f".//{W_SDT}") is not None:
         return "含内容控件"
-    if paragraph.find(f".//{W_INS}") is not None or paragraph.find(f".//{W_DEL}") is not None:
-        return "含修订痕迹"
     return None
 
 
@@ -179,13 +213,12 @@ def _document_flags(path: Path, document) -> list[str]:
     body = document.element.body
     if body.find(f".//{W_TXBX}") is not None:
         flags.append("含文本框，暂不支持回写")
-    if body.find(f".//{W_INS}") is not None or body.find(f".//{W_DEL}") is not None:
-        flags.append("含修订痕迹，建议先在 Word 中接受修订再导入")
     return flags
 
 
 def parse(path: Path) -> ParsedDocument:
     document = Document(str(path))
+    revisions = accept_revisions(document)
     parsed = ParsedDocument(part_hashes=part_hashes(path))
     for anchor, kind, element in _walk_blocks(document):
         runs = _run_texts(element)
@@ -199,6 +232,10 @@ def parse(path: Path) -> ParsedDocument:
             )
         )
     parsed.flags = _document_flags(path, document)
+    if revisions:
+        parsed.flags.append(
+            f"含 {revisions} 处修订痕迹，已按「接受全部修订」处理后再翻译"
+        )
     return parsed
 
 
@@ -279,6 +316,7 @@ def apply(
     页眉页脚通常不翻译，保留原样。段落样式、编号、表格结构都不动。
     """
     document = Document(str(source))
+    accept_revisions(document)
     report = ExportReport()
     seen: set[str] = set()
 

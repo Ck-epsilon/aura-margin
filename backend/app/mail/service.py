@@ -33,17 +33,19 @@ def passes_filter(account: dict, parsed: ParsedMessage) -> tuple[bool, str]:
     return True, ""
 
 
-def create_job_from_message(db: Database, settings, parsed: ParsedMessage) -> str:
+def create_job_from_message(db: Database, settings, parsed: ParsedMessage, account: dict) -> str:
     job_id = new_id("job")
     title = (parsed.clean_subject or "(无主题)")[:200]
     client_name = parsed.sender_name or parsed.sender_email
     client_id = ensure_client(db, client_name)
+    source_lang = account.get("default_source_lang") or "en"
+    target_lang = account.get("default_target_lang") or "zh"
     now = now_iso()
     with db.session() as conn:
         conn.execute(
             "INSERT INTO jobs (id, title, client_name, client_id, status, source_lang, target_lang,"
-            " created_at, updated_at) VALUES (?, ?, ?, ?, 'NEW_INQUIRY', 'en', 'zh', ?, ?)",
-            (job_id, title, client_name, client_id, now, now),
+            " created_at, updated_at) VALUES (?, ?, ?, ?, 'NEW_INQUIRY', ?, ?, ?, ?)",
+            (job_id, title, client_name, client_id, source_lang, target_lang, now, now),
         )
     for attachment in parsed.attachments:
         suffix = Path(attachment.filename).suffix.lower()
@@ -79,7 +81,7 @@ def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20
         accepted, reason = passes_filter(account, parsed)
         job_id = None
         if accepted:
-            job_id = create_job_from_message(db, settings, parsed)
+            job_id = create_job_from_message(db, settings, parsed, account)
             created += 1
         else:
             ignored += 1

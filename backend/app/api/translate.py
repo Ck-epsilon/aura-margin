@@ -86,10 +86,24 @@ def translate_segment(segment_id: int, request: Request) -> dict:
 
     with db.session() as conn:
         conn.execute(
-            "UPDATE segments SET ai_draft_text = ?, updated_at = ? WHERE id = ?",
-            (text, now_iso(), segment_id),
+            "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",
+            (text, text, now_iso(), segment_id),
         )
+        _record_ai_revision(conn, segment_id, text)
     return {"text": text, "cached": cached, "model": gateway.model}
+
+
+def _record_ai_revision(conn, segment_id: int, text: str) -> None:
+    revision_no = conn.execute(
+        "SELECT COALESCE(MAX(revision_no), 0) + 1 AS value FROM segment_revisions"
+        " WHERE segment_id = ?",
+        (segment_id,),
+    ).fetchone()["value"]
+    conn.execute(
+        "INSERT INTO segment_revisions (segment_id, revision_no, text, origin, created_at)"
+        " VALUES (?, ?, ?, 'ai', ?)",
+        (segment_id, revision_no, text, now_iso()),
+    )
 
 
 @router.post("/documents/{document_id}/translate")
@@ -139,6 +153,7 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
                 "UPDATE segments SET target_text = ?, ai_draft_text = ?, updated_at = ? WHERE id = ?",
                 (text, text, now_iso(), row["id"]),
             )
+            _record_ai_revision(conn, row["id"], text)
         translated += 1
 
     return {

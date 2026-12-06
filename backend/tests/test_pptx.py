@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -129,7 +131,7 @@ def test_upload_pptx_and_export(client: TestClient, tmp_path: Path) -> None:
 
     exported = client.post(f"/api/documents/{document['id']}/export?force=true")
     assert exported.status_code == 200, exported.text
-    assert exported.json()["rel_path"].endswith("_译文.pptx")
+    assert re.search(r"_译文-\d{8}-\d{6}\.pptx$", exported.json()["rel_path"])
 
     reparsed = Presentation(exported.json()["path"])
     texts = [

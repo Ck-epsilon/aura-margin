@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import re
+
 import io
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -127,7 +129,7 @@ def test_full_chain_from_mail_to_settled(client: TestClient, tmp_path: Path) -> 
     assert sent["In-Reply-To"] == "<req-1@example.com>"
     assert sent["Subject"] == "Re: Translation request"
     names = [part.get_filename() for part in sent.walk() if part.get_filename()]
-    assert names == ["request_译文.docx"]
+    assert len(names) == 1 and re.fullmatch(r"request_译文-\d{8}-\d{6}\.docx", names[0])
 
     # 7. 交稿，记账期
     delivered = client.post(f"/api/jobs/{job['id']}/deliver", json={"due_days": 15}).json()

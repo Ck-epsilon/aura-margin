@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -177,7 +178,15 @@ def export_document(document_id: str, request: Request, force: bool = False) -> 
     if not texts:
         raise HTTPException(status_code=400, detail="还没有任何译文，先翻一段再导出")
 
-    destination = source_path.parent.parent / "output" / f"{source_path.stem}_译文{source_path.suffix}"
+    output_dir = source_path.parent.parent / "output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    base = f"{source_path.stem}_译文-{stamp}"
+    destination = output_dir / f"{base}{source_path.suffix}"
+    index = 2
+    while destination.exists():
+        destination = output_dir / f"{base}-{index}{source_path.suffix}"
+        index += 1
     try:
         report = render_document(source_path, destination, texts, font=read_export_font(db))
     except ValueError as exc:
@@ -244,7 +253,6 @@ class ReplaceRequest(BaseModel):
 def replace_in_document(document_id: str, payload: ReplaceRequest, request: Request) -> dict:
     db: Database = request.app.state.db
     document_row(db, document_id)
-    needle = payload.find if payload.case_sensitive else payload.find.lower()
 
     with db.session() as conn:
         rows = conn.execute(
@@ -255,18 +263,17 @@ def replace_in_document(document_id: str, payload: ReplaceRequest, request: Requ
 
     matches = []
     total = 0
+    pattern = re.compile(
+        re.escape(payload.find), 0 if payload.case_sensitive else re.IGNORECASE
+    )
     for row in rows:
         text = row["target_text"] or ""
         if not text:
             continue
-        haystack = text if payload.case_sensitive else text.lower()
-        count = haystack.count(needle)
+        count = len(pattern.findall(text))
         if not count:
             continue
-        if payload.case_sensitive:
-            updated = text.replace(payload.find, payload.replace)
-        else:
-            updated = re.sub(re.escape(payload.find), payload.replace, text, flags=re.IGNORECASE)
+        updated = pattern.sub(lambda _match: payload.replace, text)
         total += count
         matches.append(
             {

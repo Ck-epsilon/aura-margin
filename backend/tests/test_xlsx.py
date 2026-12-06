@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 
 import openpyxl
@@ -125,7 +127,7 @@ def test_upload_xlsx_and_export(client: TestClient, tmp_path: Path) -> None:
     exported = client.post(f"/api/documents/{document['id']}/export?force=true")
     assert exported.status_code == 200, exported.text
     body = exported.json()
-    assert body["rel_path"].endswith("_译文.xlsx")
+    assert re.search(r"_译文-\d{8}-\d{6}\.xlsx$", body["rel_path"])
 
     workbook = openpyxl.load_workbook(Path(body["path"]))
     assert workbook.active["A2"].value == "翻译服务费"

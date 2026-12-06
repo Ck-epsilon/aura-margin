@@ -451,6 +451,11 @@
         <form id="job-form">
           <input id="job-title" placeholder="任务名，例如：合同翻译 12 月" maxlength="200" required />
           <input id="job-client" placeholder="客户（可留空）" maxlength="120" />
+          <div class="row" style="align-items:center;margin-top:8px">
+            <select id="job-source-lang" title="原文语言" style="flex:1"></select>
+            <span class="muted small">→</span>
+            <select id="job-target-lang" title="译文语言" style="flex:1"></select>
+          </div>
           <button class="primary" type="submit" style="width:100%;margin-top:8px">新建任务</button>
         </form>
         <div class="list" id="job-list"></div>
@@ -554,6 +559,14 @@
         </label>
         <label class="field"><span>只收这些发件人（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
         <label class="field"><span>关键词（逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
+        <label class="field">
+          <span>来信默认语言对</span>
+          <div class="row" style="align-items:center">
+            <select id="mail-source-lang" style="flex:1"></select>
+            <span class="muted small">→</span>
+            <select id="mail-target-lang" style="flex:1"></select>
+          </div>
+        </label>
         <div class="row">
           <button type="button" id="mail-save">保存</button>
           <button type="button" id="mail-test">测试</button>
@@ -813,7 +826,36 @@
       format: "格式",
       document: "文档",
     };
+    const LANGUAGES = [
+      ["en", "英语"],
+      ["zh", "中文"],
+      ["ja", "日语"],
+      ["ko", "韩语"],
+      ["fr", "法语"],
+      ["de", "德语"],
+      ["es", "西语"],
+      ["ru", "俄语"],
+      ["pt", "葡语"],
+      ["it", "意语"],
+    ];
+
     const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" } };
+
+    function fillLanguageSelects() {
+      for (const [id, fallback] of [
+        ["job-source-lang", "en"],
+        ["job-target-lang", "zh"],
+        ["mail-source-lang", "en"],
+        ["mail-target-lang", "zh"],
+      ]) {
+        const node = $(id);
+        if (!node) continue;
+        node.replaceChildren(
+          ...LANGUAGES.map(([value, label]) => el("option", { value, text: label }))
+        );
+        node.value = fallback;
+      }
+    }
 
     const $ = (id) => document.getElementById(id);
 
@@ -934,6 +976,8 @@
         $("mail-allow").value = mail.allow_senders || "";
         $("mail-keywords").value = mail.keywords || "";
         $("mail-client-id").value = mail.client_id || "";
+        $("mail-source-lang").value = mail.default_source_lang || "en";
+        $("mail-target-lang").value = mail.default_target_lang || "zh";
         $("mail-password").placeholder = mail.has_password ? "已保存，留空不改" : "邮箱设置里生成的授权码";
       } else {
         applyMailPreset("qq");
@@ -962,6 +1006,8 @@
         allow_senders: $("mail-allow").value.trim(),
         keywords: $("mail-keywords").value.trim(),
         client_id: $("mail-client-id").value.trim(),
+        default_source_lang: $("mail-source-lang").value,
+        default_target_lang: $("mail-target-lang").value,
         password: $("mail-password").value ? $("mail-password").value.trim() : null,
       };
       if (!payload.email) {
@@ -1110,7 +1156,7 @@
         onclick: () => selectJob(job.id),
       },
         el("span", { class: "job-title", text: job.title }),
-        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
+        el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"}→${job.target_lang || "zh"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
       )));
     }
 
@@ -1121,7 +1167,12 @@
       try {
         const job = await api("/api/jobs", {
           method: "POST",
-          body: JSON.stringify({ title, client_name: $("job-client").value.trim() }),
+          body: JSON.stringify({
+            title,
+            client_name: $("job-client").value.trim(),
+            source_lang: $("job-source-lang").value,
+            target_lang: $("job-target-lang").value,
+          }),
         });
         $("job-title").value = "";
         $("job-client").value = "";
@@ -1529,7 +1580,8 @@
       try {
         const data = await api(`/api/segments/${segment.id}/translate`, { method: "POST" });
         textarea.value = data.text;
-        await saveSegment(segment, data.text);
+        segment.target_text = data.text;
+        scheduleCount();
         toast(data.cached ? "命中缓存" : "AI 译好了", "ok");
       } catch (error) {
         toast(error.message, "error");
@@ -2358,6 +2410,7 @@
         updateRuleDesc();
         loadCount();
       });
+      fillLanguageSelects();
       await loadSettings();
       await loadJobs();
     }

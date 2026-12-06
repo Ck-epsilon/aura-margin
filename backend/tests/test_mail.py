@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import io
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -172,12 +174,15 @@ def test_reply_attaches_export(client: TestClient) -> None:
         json={"body": "译文见附件。", "attach_output": True},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["attachments"] == ["request_译文.docx"]
+    attachments = response.json()["attachments"]
+    assert len(attachments) == 1
+    assert re.fullmatch(r"request_译文-\d{8}-\d{6}\.docx", attachments[0])
 
     raw = transport.sent[0][0]
     sent = message_from_bytes(raw, policy=policy.default)
     names = [part.get_filename() for part in sent.walk() if part.get_filename()]
-    assert names == ["request_译文.docx"]
+    assert len(names) == 1
+    assert re.fullmatch(r"request_译文-\d{8}-\d{6}\.docx", names[0])
 
 
 def test_reply_requires_mail_origin(client: TestClient) -> None:
