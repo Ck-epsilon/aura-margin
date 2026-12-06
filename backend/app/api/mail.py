@@ -98,6 +98,20 @@ def get_account(request: Request) -> dict:
 def save_account(payload: AccountUpdate, request: Request) -> dict:
     db: Database = request.app.state.db
     secrets: Secrets = request.app.state.secrets
+    bad_senders = [
+        item.strip()
+        for item in payload.allow_senders.split(",")
+        if item.strip() and "@" not in item
+    ]
+    if bad_senders:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "发件人白名单要填完整邮箱地址，这几项不是邮箱："
+                + "、".join(bad_senders[:5])
+                + "。想按公司名或主题筛选，请填到「关键词」。"
+            ),
+        )
     existing = _account(db)
     account_id = existing["id"] if existing else new_id("mail")
     now = now_iso()

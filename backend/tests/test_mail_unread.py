@@ -50,6 +50,20 @@ def configure_account(client: TestClient) -> None:
     )
 
 
+def test_whitelist_requires_email_addresses(client: TestClient) -> None:
+    response = client.put(
+        "/api/mail/account",
+        json={
+            "email": "me@example.com",
+            "imap_host": "imap.example.com",
+            "allow_senders": "京东, alias@example.com",
+        },
+    )
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "邮箱地址" in detail and "京东" in detail
+
+
 def test_sync_uses_unseen_and_marks_seen(client: TestClient) -> None:
     configure_account(client)
     transport = UnseenTransport([("7", raw_mail("Inquiry A", "a@b.com", "请看附件"))])
