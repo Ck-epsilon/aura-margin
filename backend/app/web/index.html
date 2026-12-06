@@ -155,6 +155,65 @@
     border-bottom: 1px solid var(--line);
   }
   .client-row input { width: 100%; }
+  details.menu { position: relative; }
+  details.menu > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    color: inherit;
+    white-space: nowrap;
+  }
+  details.menu > summary::-webkit-details-marker { display: none; }
+  details.menu[open] > summary { border-color: var(--line-strong); background: var(--panel); }
+  .menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    min-width: 150px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+  .menu-panel button { text-align: left; }
+  .menu-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 2px 6px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 4px;
+  }
+  .menu-field select { width: 100%; }
+  details.advanced { border-top: 1px solid var(--line); padding-top: 10px; }
+  details.advanced > summary {
+    list-style: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 2px 0;
+  }
+  details.advanced > summary::-webkit-details-marker { display: none; }
+  details.advanced > summary:hover { color: inherit; }
+  details.inline-more > summary {
+    list-style: none;
+    cursor: pointer;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  details.inline-more > summary::-webkit-details-marker { display: none; }
+  details.inline-more > summary:hover { color: inherit; }
   .job {
     display: block;
     width: 100%;
@@ -447,10 +506,15 @@
     <div class="brand">Aura Margin<span>精翻工作台</span></div>
     <div class="spacer"></div>
     <button type="button" id="assets-btn">老底</button>
-    <button type="button" id="ledger-btn">账本</button>
     <button type="button" id="glossary-btn">术语</button>
-    <button type="button" id="clients-btn">客户</button>
-    <button type="button" id="system-btn">系统</button>
+    <button type="button" id="ledger-btn">账本</button>
+    <details class="menu" id="more-menu">
+      <summary>更多</summary>
+      <div class="menu-panel">
+        <button type="button" id="clients-btn">客户</button>
+        <button type="button" id="system-btn">系统与备份</button>
+      </div>
+    </details>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
       <button type="button" data-choice="dark">深色</button>
@@ -464,12 +528,15 @@
         <h2>任务</h2>
         <form id="job-form">
           <input id="job-title" placeholder="任务名，例如：合同翻译 12 月" maxlength="200" required />
-          <input id="job-client" placeholder="客户（可留空）" maxlength="120" />
-          <div class="row" style="align-items:center;margin-top:8px">
-            <select id="job-source-lang" title="原文语言" style="flex:1"></select>
-            <span class="muted small">→</span>
-            <select id="job-target-lang" title="译文语言" style="flex:1"></select>
-          </div>
+          <details class="inline-more">
+            <summary>客户与语言（可选）</summary>
+            <input id="job-client" placeholder="客户（可留空）" maxlength="120" style="margin-top:8px" />
+            <div class="row" style="align-items:center;margin-top:8px">
+              <select id="job-source-lang" title="原文语言" style="flex:1"></select>
+              <span class="muted small">→</span>
+              <select id="job-target-lang" title="译文语言" style="flex:1"></select>
+            </div>
+          </details>
           <button class="primary" type="submit" style="width:100%;margin-top:8px">新建任务</button>
         </form>
         <div class="row" style="margin-top:8px">
@@ -487,6 +554,9 @@
         </div>
         <div class="list" id="job-list"></div>
       </section>
+
+      <details class="advanced">
+        <summary>高级设置（字数 / 导出 / 模型 / 提示词 / 邮箱）</summary>
 
       <section>
         <h2>字数口径</h2>
@@ -636,6 +706,7 @@
         <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
         <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
       </section>
+      </details>
     </aside>
 
     <main class="main">
@@ -648,22 +719,33 @@
             <div class="flags" id="doc-flags"></div>
           </div>
           <div class="spacer"></div>
-          <select id="job-prompt" title="本任务提示词" style="width:116px;flex:none"></select>
-          <select id="doc-rule" title="本文档字数口径" style="width:124px;flex:none"></select>
           <div class="counts" id="counts">—</div>
           <span class="ai-status" id="ai-status"></span>
           <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
-          <button type="button" id="ai-btn">AI 翻译</button>
-          <button type="button" id="quote-btn">报价</button>
-          <button type="button" id="check-btn">交稿检查</button>
-          <button type="button" id="payment-btn">收款</button>
-          <button type="button" id="reply-btn">回信</button>
-          <button type="button" id="replace-btn">替换</button>
           <button type="button" id="upload-btn">导入文件</button>
+          <button type="button" id="ai-btn">AI 翻译</button>
+          <button type="button" id="check-btn">交稿检查</button>
           <label class="muted small" style="display:flex;align-items:center;gap:4px;flex:none">
             <input type="checkbox" id="export-reviewed" style="width:auto" /> 只导已审
           </label>
           <button type="button" class="primary" id="export-btn">导出</button>
+          <details class="menu" id="job-menu">
+            <summary>更多</summary>
+            <div class="menu-panel">
+              <label class="menu-field">
+                <span>本任务提示词</span>
+                <select id="job-prompt"></select>
+              </label>
+              <label class="menu-field">
+                <span>本文档字数口径</span>
+                <select id="doc-rule"></select>
+              </label>
+              <button type="button" id="quote-btn">报价</button>
+              <button type="button" id="payment-btn">收款</button>
+              <button type="button" id="reply-btn">回信</button>
+              <button type="button" id="replace-btn">替换</button>
+            </div>
+          </details>
         </div>
         <div class="docs" id="doc-list" hidden></div>
         <div class="segments" id="segment-list"></div>
@@ -1533,8 +1615,8 @@
       const query = ruleId ? `?rule_id=${encodeURIComponent(ruleId)}` : "";
       try {
         const data = await api(`/api/documents/${state.doc.id}/count${query}`);
-        $("counts").textContent = `原文 ${formatValue(data.source.value)} / 译文 ${formatValue(data.target.value)} · ${data.rule.name}`;
-        $("counts").title = `公式：${data.rule.formula}`;
+        $("counts").textContent = `原文 ${formatValue(data.source.value)} / 译文 ${formatValue(data.target.value)}`;
+        $("counts").title = `${data.rule.name}：${data.rule.formula}`;
       } catch (error) {
         $("counts").textContent = "字数暂不可用";
       }
@@ -2903,6 +2985,17 @@
       $("prompt-preset").addEventListener("change", () => updatePromptDesc());
       $("prompt-save").addEventListener("click", () => savePrompt());
       $("job-prompt").addEventListener("change", () => setJobPrompt());
+      document.addEventListener("click", (event) => {
+        for (const menu of document.querySelectorAll("details.menu[open]")) {
+          if (!menu.contains(event.target)) menu.open = false;
+        }
+      });
+      document.querySelectorAll(".menu-panel button").forEach((button) => {
+        button.addEventListener("click", () => {
+          const menu = button.closest("details.menu");
+          if (menu) menu.open = false;
+        });
+      });
       $("doc-rule").addEventListener("change", async () => {
         if (!state.doc) return;
         try {
