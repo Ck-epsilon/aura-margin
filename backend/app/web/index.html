@@ -215,20 +215,40 @@
   details.inline-more > summary::-webkit-details-marker { display: none; }
   details.inline-more > summary:hover { color: inherit; }
   .preview-doc {
-    max-width: 780px;
-    margin: 16px auto 60px;
-    padding: 36px 44px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    line-height: 1.85;
+    max-width: 1120px;
+    margin: 8px auto 60px;
+    padding: 4px 0 0;
+    line-height: 1.9;
   }
-  .preview-head { margin-bottom: 22px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .preview-head { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .preview-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
-  .preview-block { margin-bottom: 16px; cursor: text; }
-  .preview-src { font-size: 13px; color: var(--muted); white-space: pre-wrap; }
-  .preview-tgt { font-size: 14px; margin-top: 4px; white-space: pre-wrap; }
+  .preview-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line-strong);
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .preview-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: text;
+  }
+  .preview-pair:hover { background: var(--panel-sunken); }
+  .preview-src { font-size: 13.5px; color: var(--muted); white-space: pre-wrap; }
+  .preview-tgt { font-size: 14px; white-space: pre-wrap; }
   .preview-tgt.empty { color: var(--muted); font-style: italic; }
+  .shortcut-table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 13px; }
+  .shortcut-table td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .shortcut-table td:first-child { width: 150px; font-family: var(--mono); color: var(--text); }
   .preview-more { margin-top: 18px; text-align: center; }
   .load-more {
     width: 100%;
@@ -372,17 +392,24 @@
   .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
 
   .docbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     position: sticky;
     top: -16px;
     z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
     padding: 12px 0;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
+  .docbar-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .docbar-info .doc-name { flex: none; }
+  .docbar-info .spacer { flex: 1; }
+  .docbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .docbar-actions .spacer { flex: 1; }
+  .docbar-actions .counts,
+  .docbar-actions .density { flex: none; white-space: nowrap; }
+  .docbar-actions::-webkit-scrollbar { height: 0; }
   .doc-name { font-weight: 600; letter-spacing: -.01em; }
   .flags { display: flex; gap: 6px; flex-wrap: wrap; }
   .flag {
@@ -870,19 +897,24 @@
       <div class="placeholder" id="placeholder">把 .docx / .xlsx / .pptx / .pdf 拖进来，或先新建任务</div>
       <div id="workspace" hidden>
         <div class="docbar">
-          <div>
-            <div class="doc-name" id="doc-name"></div>
-            <div class="doc-client" id="doc-client" hidden></div>
-            <div class="flags" id="doc-flags"></div>
+          <div class="docbar-info">
+            <div>
+              <div class="doc-name" id="doc-name"></div>
+              <div class="doc-client" id="doc-client" hidden></div>
+              <div class="flags" id="doc-flags"></div>
+            </div>
+            <div class="spacer"></div>
+            <button type="button" class="mini" id="shortcuts-btn" title="查看快捷键">⌨ 快捷键</button>
+            <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none">
+              <button type="button" data-view="edit">编辑</button>
+              <button type="button" data-view="preview">预览</button>
+            </div>
           </div>
-          <div class="spacer"></div>
-          <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none">
-            <button type="button" data-view="edit">编辑</button>
-            <button type="button" data-view="preview">预览</button>
-          </div>
+          <div class="docbar-actions">
           <div class="counts" id="counts">—</div>
           <div class="density" id="density" hidden></div>
           <span class="ai-status" id="ai-status"></span>
+          <div class="spacer"></div>
           <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
           <button type="button" id="upload-btn">导入文件</button>
           <button type="button" id="ai-btn">AI 翻译</button>
@@ -908,8 +940,10 @@
               <button type="button" id="replace-btn">替换</button>
               <button type="button" id="review-all-btn">全部标已审</button>
               <button type="button" id="review-none-btn">取消已审</button>
+              <button type="button" id="shortcuts-menu-btn">快捷键…</button>
             </div>
           </details>
+          </div>
         </div>
         <div class="doc-progress" aria-hidden="true"><span id="progress-fill"></span></div>
         <div class="docs" id="doc-list" hidden></div>
@@ -1172,6 +1206,20 @@
     <div class="row" style="justify-content:flex-end">
       <button type="button" id="confirm-cancel">取消</button>
       <button type="button" class="primary" id="confirm-ok">确定</button>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts-dialog" class="dialog">
+    <h3 style="margin:0 0 6px">快捷键</h3>
+    <table class="shortcut-table">
+      <tr><td>J / K</td><td>不在输入框时，切到下一段 / 上一段</td></tr>
+      <tr><td>Ctrl + J / K</td><td>正在输入时也能切段</td></tr>
+      <tr><td>Ctrl + S</td><td>保存当前段落</td></tr>
+      <tr><td>V</td><td>编辑 / 预览切换</td></tr>
+      <tr><td>Esc</td><td>关闭弹层</td></tr>
+    </table>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="shortcuts-close">知道了</button>
     </div>
   </dialog>
 
@@ -2174,8 +2222,8 @@
     function renderPreview() {
       const limit = state.previewLimit;
       const visible = state.segments.slice(0, limit);
-      const blocks = visible.map((segment) =>
-        el("div", { class: "preview-block", onclick: () => jumpToSegment(segment.id) },
+      const pairs = visible.map((segment) =>
+        el("div", { class: "preview-pair", onclick: () => jumpToSegment(segment.id) },
           el("div", { class: "preview-src", text: segment.source_text }),
           el("div", {
             class: "preview-tgt" + (segment.target_text.trim() ? "" : " empty"),
@@ -2203,10 +2251,14 @@
             el("div", { class: "preview-title", text: state.doc ? state.doc.filename : "" }),
             el("div", {
               class: "muted small",
-              text: `${state.segments.length} 段 · 点任意段落回到编辑`,
+              text: `${state.segments.length} 段 · 左边原文、右边译文；点任意一段回到编辑`,
             })
           ),
-          ...blocks,
+          el("div", { class: "preview-columns" },
+            el("div", { text: "原文" }),
+            el("div", { text: "译文" })
+          ),
+          ...pairs,
           ...footer
         )
       );
@@ -3716,6 +3768,10 @@
       );
       $("review-all-btn").addEventListener("click", () => markAllReviewed(true));
       $("review-none-btn").addEventListener("click", () => markAllReviewed(false));
+      const openShortcuts = () => $("shortcuts-dialog").showModal();
+      $("shortcuts-btn").addEventListener("click", openShortcuts);
+      $("shortcuts-menu-btn").addEventListener("click", openShortcuts);
+      $("shortcuts-close").addEventListener("click", () => $("shortcuts-dialog").close());
       document.addEventListener("keydown", (event) => {
         const target = event.target;
         const typing =
