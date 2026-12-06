@@ -35,7 +35,7 @@ class FailingTransport:
         raise RuntimeError("imap 登录失败：认证被拒")
 
 
-def configure_account(client: TestClient) -> None:
+def configure_account(client: TestClient, allow: str = "", keywords: str = "") -> None:
     client.put(
         "/api/mail/account",
         json={
@@ -46,8 +46,21 @@ def configure_account(client: TestClient) -> None:
             "smtp_host": "smtp.example.com",
             "smtp_port": 465,
             "password": "secret",
+            "allow_senders": allow,
+            "keywords": keywords,
         },
     )
+
+
+def test_sync_uses_unseen_and_marks_seen(client: TestClient) -> None:
+    configure_account(client)
+    transport = UnseenTransport([("7", raw_mail("Inquiry A", "a@b.com", "请看附件"))])
+    client.app.state.mail_transport_factory = lambda account: transport
+
+    result = client.post("/api/mail/sync").json()
+    assert result["mode"] == "unseen"
+    assert result["created"] == 1
+    assert transport.marked == ["7"]
 
 
 def test_whitelist_requires_email_addresses(client: TestClient) -> None:
@@ -64,15 +77,18 @@ def test_whitelist_requires_email_addresses(client: TestClient) -> None:
     assert "邮箱地址" in detail and "京东" in detail
 
 
-def test_sync_uses_unseen_and_marks_seen(client: TestClient) -> None:
+def test_empty_filters_create_job_for_any_mail(client: TestClient) -> None:
+    """当前实现没有「这是不是翻译任务」的判断：过滤器全空时广告邮件也会建单。"""
     configure_account(client)
-    transport = UnseenTransport([("7", raw_mail("Inquiry A", "a@b.com", "请看附件"))])
+    transport = UnseenTransport(
+        [("9", raw_mail("Weekly Newsletter", "news@example.com", "本周促销，点此退订"))]
+    )
     client.app.state.mail_transport_factory = lambda account: transport
 
     result = client.post("/api/mail/sync").json()
-    assert result["mode"] == "unseen"
     assert result["created"] == 1
-    assert transport.marked == ["7"]
+    jobs = client.get("/api/jobs").json()
+    assert any(job["title"] == "Weekly Newsletter" for job in jobs)
 
 
 def test_messages_expose_read_state_and_can_be_marked(client: TestClient) -> None:
