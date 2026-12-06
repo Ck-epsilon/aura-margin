@@ -204,8 +204,8 @@ def test_translate_context_is_configurable(
 
     gateway = FakeGateway("带上下文的译文")
     use_gateway(client, gateway)
-    client.post(f"/api/segments/{segments[3]['id']}/translate")
+    client.post(f"/api/segments/{segments[2]['id']}/translate")
 
     prompt = gateway.calls[0][1]["content"]
+    assert segments[0]["source_text"] in prompt
     assert segments[1]["source_text"] in prompt
-    assert segments[2]["source_text"] in prompt

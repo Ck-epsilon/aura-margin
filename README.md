@@ -13,7 +13,7 @@
 | 双栏手改译文，失焦或 Ctrl+Enter 保存 | 改一段，刷新页面后仍在；两个窗口同时改同一段时，后保存的会收到冲突提示并刷新成最新版本 |
 | 段落审校 | 每段可标「已审」，导出时勾「只导已审」就只带审过的段落 |
 | 任务管理 | 任务可改名、删除；列表支持搜索与状态筛选 |
-| AI 精翻（兼容 Chat Completions） | 单段「AI 译」或整篇「AI 翻译」；整篇每次 10 段，单段失败不中断整批，结果直接进译文框 |
+| AI 精翻（兼容 Chat Completions） | 单段「AI 译」或整篇「AI 翻译」；整篇每次 10 段，单段失败不中断整批，结果直接进译文框。上下文只作参考并明确标注「不要翻译」，标题类短句不送上下文 |
 | 模型供应商预设 | 下拉选 DeepSeek / 通义 / Kimi / 智谱 / 硅基流动 / 豆包 / OpenAI / Gemini / OpenRouter，自动填地址，模型名可改 |
 | 思考模式与强度 | 统一五档 minimal/low/medium/high/max，按供应商映射原生参数与档位（DeepSeek/智谱/方舟用 `thinking.type`，通义/硅基用 `enable_thinking`，OpenAI/Gemini/Kimi 用 `reasoning_effort`，OpenRouter 用 `reasoning.effort`） |
 | 术语表 | 记原文词与规定译法；AI 翻译自动带上，交稿检查会查漏 |

@@ -31,6 +31,14 @@ def _glossary_for(db: Database, source_text: str) -> list[tuple[str, str]]:
     return terms
 
 
+def _context_window(source_text: str, window: int) -> int:
+    """标题类短句不送上下文：它们本来就靠自身就能译，送上下文反而容易被带跑。"""
+    text = source_text.strip()
+    if len(text) < 30 and not text.endswith((".", "。", "!", "！", "?", "？", ":", "：")):
+        return 0
+    return window
+
+
 def _context(conn, document_id: str, seq_index: int, window: int = 1) -> tuple[str, str]:
     if window <= 0:
         return "", ""
@@ -74,6 +82,7 @@ def translate_segment(segment_id: int, request: Request) -> dict:
         if not row["source_text"].strip():
             raise HTTPException(status_code=400, detail="这一段没有原文，不用翻译")
         window = read_translate_prefs(db)["context"]
+        window = _context_window(row["source_text"], window)
         before, after = _context(conn, row["document_id"], row["seq_index"], window)
 
     try:
@@ -135,7 +144,15 @@ def translate_document(document_id: str, payload: BatchRequest, request: Request
         ).fetchall()
         window = read_translate_prefs(db)["context"]
         pending = [
-            (row, *_context(conn, document_id, row["seq_index"], window))
+            (
+                row,
+                *_context(
+                    conn,
+                    document_id,
+                    row["seq_index"],
+                    _context_window(row["source_text"], window),
+                ),
+            )
             for row in rows[: payload.limit]
         ]
 
