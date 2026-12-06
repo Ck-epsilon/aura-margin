@@ -309,6 +309,36 @@
   .activity-body b { font-size: 12px; }
   .activity-body span { color: var(--muted); font-size: 11px; }
   .activity-time { margin-left: auto; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+  .license-status {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--panel-sunken);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .license-status b { font-size: 15px; }
+  .license-status span { color: var(--muted); font-size: 11.5px; }
+  .license-status.warn { border-color: rgba(255, 159, 10, .45); background: rgba(255, 159, 10, .08); }
+  .license-plans {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .license-plans div {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .license-plans b { font-size: 12px; }
+  .license-plans span { color: var(--muted); font-size: 11px; }
   .mail-row.unread { background: var(--panel-sunken); }
   .mail-dot { grid-row: 1 / span 2; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: transparent; }
   .mail-row.unread .mail-dot { background: var(--signal); }
@@ -809,6 +839,7 @@
     <button type="button" id="system-btn">系统</button>
     <button type="button" id="activity-btn">活动</button>
     <button type="button" id="mail-btn">收信</button>
+    <button type="button" id="license-btn">授权</button>
     <button type="button" id="settings-btn">设置</button>
     <div class="segmented" id="theme-switch" role="group" aria-label="外观">
       <button type="button" data-choice="light">浅色</button>
@@ -1155,6 +1186,7 @@
         <div class="quote-summary" id="quote-summary">—</div>
         <div class="quote-actions">
           <button type="button" class="primary" id="quote-save">保存报价</button>
+          <button type="button" id="delivery-btn">生成交付包</button>
           <button type="button" id="quote-copy">复制话术</button>
           <button type="button" id="quote-pdf">导出 PDF</button>
         </div>
@@ -1314,6 +1346,39 @@
       <div class="sheet-body">
         <p class="muted small" style="margin:0 0 10px">建单、导入、翻译、导出、收款，按时间倒序。</p>
         <div id="activity-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="license-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>授权</strong>
+        <button type="button" class="ghost" id="license-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div id="license-status" class="license-status"></div>
+        <div class="license-plans">
+          <div><b>月付</b><span>¥39 / 月</span></div>
+          <div><b>季付</b><span>¥99 / 季</span></div>
+          <div><b>年付</b><span>¥299 / 年 · 推荐</span></div>
+          <div><b>买断</b><span>¥899 · 永久</span></div>
+        </div>
+        <p class="muted small" style="margin:10px 0 6px">
+          购买后把授权文件粘在下面，或直接选择文件。授权只存本地，不上传译文。
+        </p>
+        <textarea id="license-token" rows="3" placeholder="粘贴授权文件 JSON"></textarea>
+        <div class="row" style="align-items:center;gap:8px">
+          <input type="file" id="license-file" accept=".json,.txt" style="width:auto" />
+          <button type="button" class="primary" id="license-activate">激活</button>
+          <button type="button" id="license-deactivate">注销本机</button>
+          <label class="muted small" style="display:flex;align-items:center;gap:5px;margin-left:auto">
+            <input type="checkbox" id="license-auto" style="width:auto" /> 自动续购
+          </label>
+        </div>
+        <p class="muted small" style="margin:10px 0 0">
+          离线签名校验 · 设备绑定 · 到期前 3 天提醒 · 到期后回到 Standard，数据与译文不动。
+        </p>
       </div>
     </div>
   </div>
@@ -1580,6 +1645,107 @@
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
         if ((localStorage.getItem("aura.theme") || "system") === "system") applyTheme("system");
       });
+    }
+
+    const LICENSE_STATE_LABELS = {
+      active: "有效",
+      expiring: "临期",
+      expired: "已过期",
+      perpetual: "买断",
+      missing: "未激活",
+      invalid: "授权无效",
+      clock_tampered: "时钟异常",
+    };
+    const LICENSE_PLAN_LABELS = {
+      monthly: "月付",
+      quarterly: "季付",
+      yearly: "年付",
+      perpetual: "买断",
+    };
+
+    async function loadLicense(notify = false) {
+      const box = $("license-status");
+      try {
+        const data = await api("/api/license");
+        const plan = LICENSE_PLAN_LABELS[data.plan] || "Standard";
+        const state = LICENSE_STATE_LABELS[data.state] || data.state;
+        let detail = "";
+        if (data.state === "expiring" || data.state === "active") {
+          detail = `有效期至 ${String(data.expires_at || "").slice(0, 10)} · 还剩 ${data.days_left} 天`;
+        } else if (data.state === "perpetual") {
+          detail = "永久使用当前大版本";
+        } else if (data.state === "expired") {
+          detail = "已回到 Standard；数据与译文不动";
+        } else if (data.state === "missing") {
+          detail = "当前为 Standard，激活后可用 Pro";
+        } else if (data.state === "clock_tampered") {
+          detail = "系统时间异常，请校准时间或导入新授权";
+        } else {
+          detail = data.reason || "授权文件校验失败";
+        }
+        box.classList.toggle(
+          "warn",
+          ["expiring", "expired", "clock_tampered", "invalid"].includes(data.state)
+        );
+        box.replaceChildren(
+          el("b", { text: `${plan} · ${state}` }),
+          el("span", { text: detail })
+        );
+        $("license-auto").checked = Boolean(data.auto_renew);
+        if (notify && data.state === "expiring") {
+          toast(`授权还剩 ${data.days_left} 天，记得续购`, "warn");
+        }
+      } catch (error) {
+        box.replaceChildren(el("span", { text: error.message }));
+      }
+    }
+
+    async function openLicenseSheet() {
+      $("license-sheet").hidden = false;
+      await loadLicense();
+    }
+
+    async function activateLicense() {
+      const token = $("license-token").value.trim();
+      if (!token) {
+        toast("先粘贴授权文件或选择文件", "warn");
+        return;
+      }
+      try {
+        await api("/api/license/activate", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        });
+        await loadLicense();
+        toast("授权已激活", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function toggleAutoRenew() {
+      try {
+        const data = await api("/api/license/auto-renew", {
+          method: "POST",
+          body: JSON.stringify({ enabled: $("license-auto").checked }),
+        });
+        $("license-auto").checked = Boolean(data.auto_renew);
+        toast(data.auto_renew ? "已开启自动续购" : "已关闭自动续购", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deactivateLicense() {
+      if (!await confirmDialog("注销本机授权？需要时可以用授权文件重新激活。")) return;
+      try {
+        await api("/api/license/deactivate", { method: "POST" });
+        $("license-token").value = "";
+        await loadLicense();
+        toast("已注销本机授权", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function loadSettings() {
@@ -2726,6 +2892,20 @@
     function formatValue(value) {
       const number = Number(value);
       return Number.isFinite(number) ? String(number) : String(value);
+    }
+
+    async function buildDeliveryPack() {
+      if (!state.job) return;
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/delivery-pack`, {
+          method: "POST",
+          body: JSON.stringify({ mode: currentExportMode() }),
+        });
+        toast(`交付包已生成：${data.files.length} 个文件`, "ok");
+        await downloadTemplate(`/api/delivery/${encodeURIComponent(data.name)}`, data.name);
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
 
     async function exportDocument(force = false) {
@@ -4155,6 +4335,7 @@
         if (!state.job) return;
         downloadTemplate(`/api/jobs/${state.job.id}/quote-pdf`, "报价单.pdf");
       });
+      $("delivery-btn").addEventListener("click", () => buildDeliveryPack());
       $("ledger-export").addEventListener("click", () =>
         downloadTemplate("/api/ledger/export.csv", "ledger.csv")
       );
@@ -4164,6 +4345,17 @@
       $("settings-close").addEventListener("click", () => $("settings-dialog").close());
       $("mail-btn").addEventListener("click", () => openMailSheet());
       $("activity-btn").addEventListener("click", () => openActivitySheet());
+      $("license-btn").addEventListener("click", () => openLicenseSheet());
+      $("license-close").addEventListener("click", () => {
+        $("license-sheet").hidden = true;
+      });
+      $("license-activate").addEventListener("click", () => activateLicense());
+      $("license-deactivate").addEventListener("click", () => deactivateLicense());
+      $("license-auto").addEventListener("change", () => toggleAutoRenew());
+      $("license-file").addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (file) $("license-token").value = await file.text();
+      });
       $("activity-close").addEventListener("click", () => {
         $("activity-sheet").hidden = true;
       });
@@ -4335,6 +4527,7 @@
       syncViewButtons();
       await loadSettings();
       await loadJobs();
+      await loadLicense(true);
     }
 
     init().catch((error) => toast(error.message, "error"));

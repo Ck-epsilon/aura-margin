@@ -10,10 +10,12 @@ from app.api import assets as assets_api
 from app.api import activity as activity_api
 from app.api import assist as assist_api
 from app.api import clients as clients_api
+from app.api import delivery as delivery_api
 from app.api import documents as documents_api
 from app.api import glossary as glossary_api
 from app.api import health as health_api
 from app.api import jobs as jobs_api
+from app.api import license as license_api
 from app.api import ledger as ledger_api
 from app.api import mail as mail_api
 from app.api import pricing as pricing_api
@@ -82,9 +84,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         health_api,
         activity_api,
         jobs_api,
+        license_api,
         documents_api,
         settings_api,
         clients_api,
+        delivery_api,
         pricing_api,
         translate_api,
         assets_api,

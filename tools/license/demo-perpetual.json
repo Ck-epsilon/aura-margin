@@ -1,0 +1,18 @@
+{
+  "payload": {
+    "v": 1,
+    "kid": "aura-2026-01",
+    "license_id": "lic_20261206114533",
+    "plan": "perpetual",
+    "issued_at": "2026-12-06T11:45:33.796285+00:00",
+    "expires_at": null,
+    "perpetual": true,
+    "seats": 1,
+    "machine": "",
+    "features": [
+      "pro"
+    ],
+    "customer": "Release Demo"
+  },
+  "signature": "3e65bcacbeb648c460e90945bcc73205811bf228861d8df7f931013f51d978abbf7b7c016abeca6ad2d22e0e4bf21d661e260c1d6f76542a88479caa1b37e70c"
+}

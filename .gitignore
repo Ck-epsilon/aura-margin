@@ -14,3 +14,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .aurafolio/
+
+# 签发私钥不进仓库
+tools/license/private_key.hex
+
+# 构建产物
+dist/

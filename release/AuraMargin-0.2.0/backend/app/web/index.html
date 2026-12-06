@@ -1,0 +1,4536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aura Margin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3EA%3C/text%3E%3C/svg%3E" />
+<script>
+  (function () {
+    try {
+      var choice = localStorage.getItem("aura.theme") || "system";
+      var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.dataset.choice = choice;
+    } catch (error) {}
+  })();
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --panel-sunken: #fbfbfd;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #e5e5ea;
+    --line-strong: #d2d2d7;
+    --accent: #0071e3;
+    --accent-text: #ffffff;
+    --danger: #d70015;
+    --warn: #b25000;
+    --ok: #248a3d;
+    --scrim: rgba(245, 245, 247, .74);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 8px 24px rgba(0, 0, 0, .06);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+      "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #000000;
+    --panel: #0a0a0c;
+    --panel-sunken: #050506;
+    --text: #ededed;
+    --muted: #8a8a92;
+    --line: #1f1f23;
+    --line-strong: #2a2a30;
+    --accent: #f2f2f4;
+    --accent-text: #000000;
+    --danger: #ff5f56;
+    --warn: #f0a35e;
+    --ok: #4cd964;
+    --scrim: rgba(0, 0, 0, .68);
+    --radius: 0px;
+    --radius-sm: 0px;
+    --shadow: none;
+  }
+
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea, summary { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .topbar details.menu { display: flex; align-items: center; height: 34px; margin-top: 0; }
+  .topbar > button:not(.edition-badge),
+  .topbar details.menu > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    line-height: 1;
+  }
+  .topbar details.menu > summary { height: 34px; }
+  .brand { font-weight: 600; letter-spacing: -.02em; }
+  .brand span { margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+
+  .segmented { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .segmented button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+
+  .layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    padding: 16px;
+    overflow: auto;
+    border-right: 1px solid var(--line);
+    background: var(--panel-sunken);
+  }
+  .sidebar section + section { margin-top: 24px; }
+  .sidebar h2 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    color: var(--muted);
+  }
+
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font-size: 13px;
+  }
+  input + input, input + button, select + p { margin-top: 8px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  button {
+    padding: 7px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--text); }
+  button.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .job-row { display: flex; align-items: center; gap: 2px; }
+  .job-row .job { flex: 1; }
+  .job-row .mini { opacity: 0; }
+  .job-row:hover .mini { opacity: 1; }
+  .client-row {
+    display: grid;
+    gap: 6px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .client-row input { width: 100%; }
+  details.menu { position: relative; }
+  details.menu > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    color: inherit;
+    white-space: nowrap;
+  }
+  details.menu > summary::-webkit-details-marker { display: none; }
+  details.menu[open] > summary { border-color: var(--line-strong); background: var(--panel); }
+  .menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    min-width: 150px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+  .menu-panel button { text-align: left; }
+  .menu-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 2px 6px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 4px;
+  }
+  .menu-field select { width: 100%; }
+  details.advanced { border-top: 1px solid var(--line); padding-top: 10px; }
+  details.advanced > summary {
+    list-style: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 2px 0;
+  }
+  details.advanced > summary::-webkit-details-marker { display: none; }
+  details.advanced > summary:hover { color: inherit; }
+  details.inline-more > summary {
+    list-style: none;
+    cursor: pointer;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  details.inline-more > summary::-webkit-details-marker { display: none; }
+  details.inline-more > summary:hover { color: inherit; }
+  .preview-doc {
+    max-width: 1120px;
+    margin: 8px auto 60px;
+    padding: 4px 0 0;
+    line-height: 1.9;
+  }
+  .preview-head { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .preview-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+  .preview-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line-strong);
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .preview-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: text;
+  }
+  .preview-pair:hover { background: var(--panel-sunken); }
+  .preview-src { font-size: 13.5px; color: var(--muted); white-space: pre-wrap; }
+  .preview-tgt { font-size: 14px; white-space: pre-wrap; }
+  .preview-tgt.empty { color: var(--muted); font-style: italic; }
+  .shortcut-table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 13px; }
+  .shortcut-table td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .shortcut-table td:first-child { width: 150px; font-family: var(--mono); color: var(--text); }
+  .preview-more { margin-top: 18px; text-align: center; }
+  .load-more {
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px dashed var(--line-strong);
+    background: transparent;
+  }
+  .load-more:hover { color: var(--text); border-color: var(--text); }
+  .mail-row {
+    display: grid;
+    grid-template-columns: 10px 1fr;
+    grid-template-rows: auto auto;
+    gap: 2px 8px;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  .mail-row:hover { border-color: var(--line-strong); }
+  .activity-row {
+    display: flex;
+    gap: 10px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--line);
+  }
+  .activity-row:first-child { border-top: 0; }
+  .activity-icon {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--panel-sunken);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .activity-icon.signal { color: var(--signal); }
+  .activity-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .activity-body b { font-size: 12px; }
+  .activity-body span { color: var(--muted); font-size: 11px; }
+  .activity-time { margin-left: auto; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+  .license-status {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--panel-sunken);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .license-status b { font-size: 15px; }
+  .license-status span { color: var(--muted); font-size: 11.5px; }
+  .license-status.warn { border-color: rgba(255, 159, 10, .45); background: rgba(255, 159, 10, .08); }
+  .license-plans {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .license-plans div {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .license-plans b { font-size: 12px; }
+  .license-plans span { color: var(--muted); font-size: 11px; }
+  .mail-row.unread { background: var(--panel-sunken); }
+  .mail-dot { grid-row: 1 / span 2; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: transparent; }
+  .mail-row.unread .mail-dot { background: var(--signal); }
+  .mail-subject { font-size: 13px; }
+  .mail-meta { grid-column: 2; font-size: 11px; color: var(--muted); }
+  .edition-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    font-style: normal;
+    font-size: 11px;
+    letter-spacing: .02em;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+    vertical-align: 2px;
+  }
+  .edition-badge.pro { border-color: var(--accent); color: var(--accent); }
+  button.edition-badge { cursor: pointer; background: transparent; }
+  button.edition-badge:hover { border-color: var(--text); color: var(--text); }
+  .dialog {
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    max-width: 460px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow);
+  }
+  .dialog::backdrop { background: rgba(0, 0, 0, .55); }
+
+  .job {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  .job:hover { background: var(--panel); border-color: var(--line); }
+  .job.active { background: var(--panel); border-color: var(--line-strong); box-shadow: var(--shadow); }
+  .job-title { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  details { margin-top: 10px; }
+  summary { font-size: 12px; color: var(--muted); cursor: pointer; padding: 4px 0; }
+  summary:hover { color: var(--text); }
+  details input { margin-top: 8px; }
+  details button { margin-top: 8px; width: 100%; }
+
+  .field { display: block; margin-top: 8px; }
+  .field span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row button { flex: 1; }
+  .row > input { flex: 1; }
+
+  .sheet-panel.wide { width: min(760px, 94vw); }
+  .sheet-sub { margin: 18px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
+  .asset-row {
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .asset-row .tier { margin-right: 6px; font-size: 11px; color: var(--muted); }
+  .asset-row .tgt { color: var(--muted); }
+  .batch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+  }
+
+  .ledger-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; font-size: 13px; }
+  .ledger-summary strong { font-size: 17px; letter-spacing: -.01em; }
+  .ledger-actions, .ledger-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+  .ledger-add select { width: auto; min-width: 110px; }
+  .docbar button { padding: 6px 10px; font-size: 12px; }
+  .ledger-head, .ledger-row { display: grid; grid-template-columns: 1fr 100px 100px 120px; gap: 8px; align-items: center; }
+  .ledger-head { padding: 4px 8px; font-size: 11px; color: var(--muted); }
+  .ledger-row {
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    text-align: left;
+    font-size: 13px;
+  }
+  .ledger-row.overdue { border-left: 3px solid var(--danger); }
+  .payment-row {
+    display: grid;
+    grid-template-columns: 100px 130px 1fr auto auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .payment-row.voided { opacity: .5; text-decoration: line-through; }
+  .term-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .health-row {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .health-row.bad { color: var(--danger); }
+
+  .main { overflow: auto; padding: 16px 20px 48px; min-width: 0; }
+  .placeholder { margin-top: 120px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  .docbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+    padding: 12px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .docbar-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .docbar-info .doc-name { flex: none; }
+  .docbar-info .spacer { flex: 1; }
+  .docbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .docbar-actions > * { margin-top: 0; }
+  .docbar-actions > details { display: flex; align-items: center; height: 32px; margin-top: 0; }
+  .docbar-actions > button,
+  .docbar-actions > label,
+  .docbar-actions > details > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    line-height: 1;
+  }
+  .docbar-actions .spacer { flex: 1; }
+  .docbar-actions .counts,
+  .docbar-actions .density { flex: none; white-space: nowrap; }
+  .docbar-actions::-webkit-scrollbar { height: 0; }
+  .export-split { position: relative; display: flex; align-items: center; }
+  .export-split > button { height: 32px; box-sizing: border-box; }
+  #export-btn { border-radius: 9px 0 0 9px; }
+  #export-mode-btn { width: 28px; padding: 0; border-radius: 0 9px 9px 0; border-left: 1px solid rgba(0, 0, 0, .22); }
+  .export-menu {
+    position: absolute; right: 0; top: 36px; z-index: 50; width: 236px;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: var(--shadow);
+  }
+  .export-menu button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 8px 10px; text-align: left; border: 0; background: transparent;
+    color: var(--text); border-radius: 7px; font-size: 12.5px;
+  }
+  .export-menu[hidden] { display: none; }
+  .export-menu button:hover { background: var(--panel-2); }
+  .export-menu button.active { color: var(--signal); }
+  .export-menu small { color: var(--muted); font-size: 10.5px; }
+  .doc-name { font-weight: 600; letter-spacing: -.01em; }
+  .flags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .flag {
+    font-size: 11px;
+    padding: 2px 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  html[data-theme="dark"] .flag { border-radius: 0; }
+  .counts { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .docs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .doc { font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  html[data-theme="dark"] .doc { border-radius: 0; }
+  .doc.active { border-color: var(--text); }
+
+  .segments { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .segment {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+  }
+  .segment.risky { border-left: 2px solid var(--warn); }
+  .segment.merged {
+    grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 18px 30px;
+    padding: 16px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    position: relative;
+  }
+  .segment.merged:last-child { border-bottom: 0; }
+  .segment.merged .source { color: var(--muted); font-size: 13.5px; }
+  .segment.merged .target-wrap { position: relative; }
+  .merged-target {
+    min-height: 2.6em;
+    padding: 4px 8px;
+    margin-left: -8px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    outline: none;
+  }
+  .merged-target:hover { background: var(--panel-sunken); }
+  .merged-target:focus { background: var(--panel-sunken); box-shadow: inset 2px 0 0 var(--signal); }
+  .merged-target:empty::before { content: attr(data-placeholder); color: var(--muted); }
+  .segment.merged .target-tools { position: absolute; right: 0; top: -14px; opacity: 0; transition: opacity .12s; }
+  .segment.merged:hover .target-tools,
+  .segment.merged:focus-within .target-tools { opacity: 1; }
+  .segment.merged .note { margin-top: 6px; }
+  .settings { width: 620px; max-width: calc(100vw - 48px); }
+  .settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .settings-head button { font-size: 18px; line-height: 1; padding: 2px 10px; }
+  .settings-body { max-height: 70vh; overflow-y: auto; padding-right: 8px; }
+  .settings-body section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .settings-body section:last-child { border-bottom: 0; }
+  .sheet.dragging { outline: 2px dashed var(--signal); outline-offset: -8px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .segment.saved { border-color: var(--ok); }
+  .index { font: 11px/1.9 var(--mono); color: var(--muted); text-align: right; }
+  .source { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .target-wrap { min-width: 0; }
+  .target {
+    width: 100%;
+    min-height: 64px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-size: 14px;
+    line-height: 1.75;
+    resize: vertical;
+    field-sizing: content;
+  }
+  .note { margin-top: 5px; font-size: 12px; color: var(--warn); }
+  .empty-hint { margin-top: 32px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    max-width: 70vw;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 13px;
+    box-shadow: var(--shadow);
+    z-index: 20;
+  }
+  html[data-theme="dark"] .toast { border-radius: 0; }
+  .toast.error { background: var(--danger); color: #fff; }
+  .toast.warn { background: var(--warn); color: #fff; }
+
+  .doc-client { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .ai-status { font-size: 12px; color: var(--muted); }
+  .target-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+  .mini { font-size: 11px; padding: 2px 8px; }
+  .mini.on { border-color: var(--ok); color: var(--ok); }
+
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, .32);
+  }
+  html[data-theme="dark"] .sheet { background: rgba(0, 0, 0, .62); }
+  .sheet-panel {
+    width: min(560px, 92vw);
+    max-height: 86vh;
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sheet-body { padding: 16px 18px 20px; }
+  .sheet-body textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    font: 14px/1.7 var(--font);
+    resize: vertical;
+  }
+  .ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .quote-summary {
+    margin: 12px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font-variant-numeric: tabular-nums;
+  }
+  .quote-summary strong { font-size: 20px; letter-spacing: -.01em; }
+  .quote-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .quote-text {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    font: 13px/1.7 var(--font);
+    white-space: pre-wrap;
+    color: var(--text);
+  }
+
+  .check-summary { margin-bottom: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .issues { display: flex; flex-direction: column; gap: 6px; }
+  .issue {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--panel-sunken);
+    text-align: left;
+    font-size: 13px;
+  }
+  .issue.error { border-left-color: var(--danger); }
+  .issue.warning { border-left-color: var(--warn); }
+  .issue:hover { border-color: var(--text); }
+  .issue-kind { flex: none; font-size: 11px; color: var(--muted); }
+  .issue-text { flex: 1; }
+  .segment.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .drop-zone {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    background: var(--scrim);
+  }
+  .drop-card {
+    padding: 24px 34px;
+    border: 1px dashed var(--text);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 15px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .drop-card small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  /* —— 视觉体系 v2：参考 xAI 的单色层级 + Apple 的留白与圆角 —— */
+  :root {
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --panel-sunken: #f3f3f6;
+    --text: #0b0b0c;
+    --muted: #6b6b70;
+    --line: #e8e8ed;
+    --line-strong: #d8d8de;
+    --accent: #0b0b0c;
+    --accent-text: #ffffff;
+    --field: #f2f2f5;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 12px 32px rgba(0, 0, 0, .06);
+  }
+  html[data-theme="dark"] {
+    --bg: #060607;
+    --panel: #0d0d0f;
+    --panel-sunken: #08080a;
+    --text: #f2f2f2;
+    --muted: #8e8e96;
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .16);
+    --accent: #f5f5f7;
+    --accent-text: #050506;
+    --field: #141416;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: none;
+  }
+  body { font-size: 13.5px; letter-spacing: .01em; }
+  .sidebar { width: 288px; padding: 18px 16px; }
+  .sidebar section h2,
+  .sheet-sub {
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  input:not([type="checkbox"]):not([type="file"]),
+  select,
+  textarea {
+    background: var(--field);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--line-strong);
+    box-shadow: 0 0 0 3px rgba(128, 128, 128, .12);
+  }
+  button { border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: transparent; padding: 7px 12px; }
+  button:hover { background: var(--panel-sunken); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.primary:hover { filter: brightness(.92); }
+  .job { border: 1px solid transparent; border-radius: 10px; padding: 9px 11px; }
+  .job:hover { background: var(--panel-sunken); }
+  .job.active { background: var(--panel-sunken); border-color: var(--line-strong); }
+  .job-title { display: flex; align-items: center; gap: 2px; }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; background: var(--muted); flex: none; }
+  .status-dot.st-NEW_INQUIRY { background: #8e8e96; }
+  .status-dot.st-IN_PROGRESS { background: #4a8cff; }
+  .status-dot.st-READY_TO_DELIVER { background: #c79a3f; }
+  .status-dot.st-DELIVERED_UNPAID { background: #e07a3f; }
+  .status-dot.st-SETTLED { background: #43a860; }
+  .status-dot.st-CANCELLED,
+  .status-dot.st-WRITTEN_OFF { background: #5a5a60; }
+  .empty-state { padding: 28px 10px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
+  .empty-state strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
+  .skeleton { height: 52px; border-radius: 10px; margin-bottom: 6px; background: linear-gradient(90deg, var(--panel-sunken), var(--line), var(--panel-sunken)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  :root { --signal: #b26205; }
+  html[data-theme="dark"] { --signal: #e8b45a; }
+  .doc-progress { height: 3px; margin: 10px 0 0; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .doc-progress span { display: block; height: 100%; width: 0; background: var(--signal); transition: width .35s cubic-bezier(.2, .8, .2, 1); }
+  .doc-progress.done span { box-shadow: 0 0 12px var(--signal); }
+  .density { display: flex; gap: 10px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .density-item { display: inline-flex; align-items: center; gap: 4px; }
+  .density-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .density-dot.untranslated { background: var(--signal); }
+  .density-dot.unreviewed { background: #6ea8ff; }
+  .density-dot.issues { background: #ff6b5f; }
+  .doc-head-chip { margin-left: 8px; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--signal); color: #111; vertical-align: 1px; }
+  .segment.saved { animation: savedPulse .9s ease-out; }
+  @keyframes savedPulse { from { box-shadow: inset 3px 0 0 var(--signal); } to { box-shadow: inset 3px 0 0 transparent; } }
+  button.primary.ready { animation: readyGlow 1.8s ease-in-out infinite; }
+  @keyframes readyGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 180, 90, 0); } 50% { box-shadow: 0 0 0 6px rgba(232, 180, 90, .18); } }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Aura Margin<span>精翻工作台</span><button type="button" class="edition-badge" id="edition-badge" hidden></button></div>
+    <div class="spacer"></div>
+    <button type="button" id="assets-btn">老底</button>
+    <button type="button" id="glossary-btn">术语</button>
+    <button type="button" id="ledger-btn">账本</button>
+    <button type="button" id="clients-btn">客户</button>
+    <button type="button" id="system-btn">系统</button>
+    <button type="button" id="activity-btn">活动</button>
+    <button type="button" id="mail-btn">收信</button>
+    <button type="button" id="license-btn">授权</button>
+    <button type="button" id="settings-btn">设置</button>
+    <div class="segmented" id="theme-switch" role="group" aria-label="外观">
+      <button type="button" data-choice="light">浅色</button>
+      <button type="button" data-choice="dark">深色</button>
+      <button type="button" data-choice="system">跟随系统</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section>
+        <h2>任务</h2>
+        <form id="job-form">
+          <input id="job-title" placeholder="任务名，例如：合同翻译 12 月" maxlength="200" required />
+          <details class="inline-more">
+            <summary>客户与语言（可选）</summary>
+            <input id="job-client" placeholder="客户（可留空）" maxlength="120" style="margin-top:8px" />
+            <div class="row" style="align-items:center;margin-top:8px">
+              <select id="job-source-lang" title="原文语言" style="flex:1"></select>
+              <span class="muted small">→</span>
+              <select id="job-target-lang" title="译文语言" style="flex:1"></select>
+            </div>
+          </details>
+          <button class="primary" type="submit" style="width:100%;margin-top:8px">新建任务</button>
+        </form>
+        <div class="row" style="margin-top:8px">
+          <input id="job-search" placeholder="搜任务或客户" maxlength="100" />
+          <select id="job-status-filter" style="width:112px;flex:none">
+            <option value="">全部状态</option>
+            <option value="NEW_INQUIRY">待报价</option>
+            <option value="IN_PROGRESS">翻译中</option>
+            <option value="READY_TO_DELIVER">待交稿</option>
+            <option value="DELIVERED_UNPAID">待收款</option>
+            <option value="SETTLED">已平账</option>
+            <option value="CANCELLED">已取消</option>
+            <option value="WRITTEN_OFF">坏账核销</option>
+          </select>
+        </div>
+        <div class="list" id="job-list"></div>
+      </section>
+
+    </aside>
+
+  <dialog id="settings-dialog" class="dialog settings">
+    <div class="settings-head">
+      <strong>设置</strong>
+      <button type="button" id="settings-close" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div class="settings-body">
+
+      <section>
+        <h2>字数口径</h2>
+        <select id="rule-select"></select>
+        <p class="muted small" id="rule-desc" style="margin:8px 0 0"></p>
+        <details>
+          <summary>自定义口径</summary>
+          <input id="rule-name" placeholder="口径名称" maxlength="80" />
+          <input id="rule-formula" placeholder="公式，例如 han + latin_words" maxlength="400" />
+          <p class="muted small" id="rule-vars" style="margin:8px 0 0"></p>
+          <button type="button" id="rule-save">保存并切换</button>
+        </details>
+      </section>
+
+      <section>
+        <h2>导出</h2>
+        <label class="field">
+          <span>译文字体</span>
+          <input id="font-family" list="font-options" placeholder="跟随文档" maxlength="60" />
+        </label>
+        <datalist id="font-options">
+          <option value="宋体"></option>
+          <option value="微软雅黑"></option>
+          <option value="思源宋体"></option>
+          <option value="思源黑体"></option>
+          <option value="等线"></option>
+          <option value="仿宋"></option>
+        </datalist>
+        <label class="field">
+          <span>字号（可选）</span>
+          <input id="font-size" type="number" min="6" max="48" step="0.5" placeholder="跟随文档" />
+        </label>
+        <p class="muted small" style="margin:8px 0 0">留空即跟随文档。字号只作用于正文，标题保留原字号。</p>
+      </section>
+
+      <section>
+        <h2>模型</h2>
+        <p class="muted small" id="llm-summary" style="margin:0 0 8px">未配置</p>
+        <details class="inline-more" id="llm-config">
+          <summary>配置模型</summary>
+        <label class="field">
+          <span>供应商</span>
+          <select id="llm-provider"></select>
+        </label>
+        <label class="field">
+          <span>接口地址</span>
+          <input id="llm-base" placeholder="https://api.deepseek.com/v1" maxlength="300" />
+        </label>
+        <label class="field">
+          <span>模型名（可直接改）</span>
+          <input id="llm-model" list="llm-model-options" placeholder="deepseek-flash" maxlength="120" />
+          <datalist id="llm-model-options"></datalist>
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input id="llm-key" type="password" placeholder="粘贴 API Key" maxlength="200" />
+        </label>
+        <label class="field" id="llm-thinking-field">
+          <span>思考模式</span>
+          <select id="llm-thinking"></select>
+        </label>
+        <label class="field" id="llm-effort-field">
+          <span>思考强度</span>
+          <select id="llm-effort"></select>
+        </label>
+        <label class="field">
+          <span>上下文段数（前后各几段）</span>
+          <select id="translate-context">
+            <option value="0">0</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </label>
+        <p class="muted small" id="llm-provider-note" style="margin:8px 0 0"></p>
+        <div class="row">
+          <button type="button" id="llm-save">保存</button>
+          <button type="button" id="llm-test">测试连接</button>
+        </div>
+        <p class="muted small" id="llm-status" style="margin:8px 0 0"></p>
+        </details>
+      </section>
+
+      <section>
+        <h2>翻译提示词</h2>
+        <label class="field">
+          <span>预设</span>
+          <select id="prompt-preset"></select>
+        </label>
+        <p class="muted small" id="prompt-desc" style="margin:8px 0 0"></p>
+        <label class="field">
+          <span>补充要求（可留空）</span>
+          <textarea id="prompt-custom" rows="4" maxlength="2000" placeholder="例如：称呼统一用「您」；公司名保留英文不译"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="prompt-save">保存提示词</button>
+          <button type="button" id="prompt-ai" hidden>AI 优化草稿</button>
+        </div>
+        <p class="muted small" style="margin:8px 0 0">只译原文、数字不得改写、占位符保留这些硬规则不可关闭。</p>
+      </section>
+
+      <section>
+        <h2>邮箱</h2>
+        <p class="muted small" id="mail-summary" style="margin:0 0 8px">未配置</p>
+        <details class="inline-more" id="mail-config">
+          <summary>配置邮箱</summary>
+        <label class="field">
+          <span>邮箱类型</span>
+          <select id="mail-provider">
+            <option value="qq">QQ 邮箱</option>
+            <option value="163">163 邮箱</option>
+            <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook / Microsoft 365（OAuth2）</option>
+            <option value="custom">自定义</option>
+          </select>
+        </label>
+        <div class="row" id="mail-register-row" hidden>
+          <span class="muted small" style="flex:1">微软应用注册</span>
+          <button type="button" id="mail-register-state">未注册</button>
+        </div>
+        <label class="field"><span>邮箱地址</span><input id="mail-email" placeholder="you@qq.com" maxlength="200" /></label>
+        <label class="field"><span>授权码 / 应用专用密码</span><input id="mail-password" type="password" placeholder="留空表示不修改" maxlength="200" /></label>
+        <label class="field"><span>IMAP</span>
+          <div class="row">
+            <input id="mail-imap" placeholder="imap.qq.com" />
+            <input id="mail-imap-port" type="number" style="width:84px" />
+          </div>
+        </label>
+        <label class="field"><span>SMTP</span>
+          <div class="row">
+            <input id="mail-smtp" placeholder="smtp.qq.com" />
+            <input id="mail-smtp-port" type="number" style="width:84px" />
+          </div>
+        </label>
+        <label class="field"><span>收件文件夹（IMAP，默认 INBOX）</span><input id="mail-folder" maxlength="100" placeholder="INBOX" /></label>
+        <label class="field"><span>发件邮箱白名单（可选，逗号分隔）</span><input id="mail-allow" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">白名单与关键词是「或」关系：命中任一即可。只比对邮箱地址，显示名不参与。</p>
+        <label class="field"><span>关键词（可选，逗号分隔）</span><input id="mail-keywords" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">主题或正文包含任一关键词即命中。两者至少填一个，否则不会建单。</p>
+        <p class="muted small" style="margin:-2px 0 8px">无论走白名单还是关键词，邮件都必须带 docx/xlsx/pptx/pdf 附件才建单。</p>
+        <label class="field">
+          <span>来信默认语言对</span>
+          <div class="row" style="align-items:center">
+            <select id="mail-source-lang" style="flex:1"></select>
+            <span class="muted small">→</span>
+            <select id="mail-target-lang" style="flex:1"></select>
+          </div>
+        </label>
+        <p class="muted small" style="margin:-2px 0 8px">只用于「从邮件自动建出来的任务」的初始语言对；不会识别邮件语言，也不影响手动建的任务。</p>
+        <div class="row">
+          <button type="button" id="mail-save">保存</button>
+          <button type="button" id="mail-test">测试</button>
+          <button type="button" id="mail-sync" title="立即读取收件箱最近的 20 封并建单">收信</button>
+        </div>
+        <div class="row" style="align-items:center">
+          <label class="muted small" style="display:flex;gap:6px;align-items:center;flex:1">
+            <input type="checkbox" id="mail-auto" style="width:auto" /> 自动收信
+          </label>
+          <input id="mail-auto-interval" type="number" min="1" max="1440" value="5" style="width:84px;flex:none" />
+          <span class="muted small">分钟</span>
+        </div>
+        <p class="muted small" style="margin:-2px 0 8px">「收信」立即读最近 20 封；自动收信每隔 N 分钟读最近 10 封。未勾选自动收信时，后台完全不连邮箱。</p>
+        <p class="muted small" id="mail-status" style="margin:8px 0 0"></p>
+        <p class="muted small" id="mail-error" style="margin:4px 0 0;color:var(--danger)"></p>
+        <h3 class="sheet-sub">最近收信</h3>
+        <div id="mail-recent"></div>
+        </details>
+      </section>
+    </div>
+  </dialog>
+
+    <main class="main">
+      <div class="placeholder" id="placeholder">把 .docx / .xlsx / .pptx / .pdf 拖进来，或先新建任务</div>
+      <div id="workspace" hidden>
+        <div class="docbar">
+          <div class="docbar-info">
+            <div>
+              <div class="doc-name" id="doc-name"></div>
+              <div class="doc-client" id="doc-client" hidden></div>
+              <div class="flags" id="doc-flags"></div>
+            </div>
+            <div class="spacer"></div>
+            <button type="button" class="mini" id="shortcuts-btn" title="查看快捷键">⌨ 快捷键</button>
+            <div class="segmented" id="view-switch" role="group" aria-label="视图" style="flex:none" hidden>
+              <button type="button" data-view="edit">编辑</button>
+              <button type="button" data-view="preview">预览</button>
+            </div>
+          </div>
+          <div class="docbar-actions">
+          <div class="counts" id="counts">—</div>
+          <div class="density" id="density" hidden></div>
+          <span class="ai-status" id="ai-status"></span>
+          <div class="spacer"></div>
+          <input type="file" id="file-input" accept=".docx,.xlsx,.pptx,.pdf" hidden />
+          <button type="button" id="upload-btn">导入文件</button>
+          <button type="button" id="ai-btn">AI 翻译</button>
+          <button type="button" id="check-btn">交稿检查</button>
+          <label class="muted small" style="display:flex;align-items:center;gap:4px;flex:none">
+            <input type="checkbox" id="export-reviewed" style="width:auto" /> 只导已审
+          </label>
+          <div class="export-split" id="export-split">
+            <button type="button" class="primary" id="export-btn" title="当前：仅导出译文">导出</button>
+            <button type="button" class="primary" id="export-mode-btn" title="选择导出方式" aria-label="选择导出方式">▾</button>
+            <div class="export-menu" id="export-menu" hidden>
+              <button type="button" data-export-mode="translation">
+                仅导出译文<small>未译段落留空</small>
+              </button>
+              <button type="button" data-export-mode="bilingual">
+                原文 + 译文对照<small>原文保留，译文紧随其后</small>
+              </button>
+            </div>
+          </div>
+          <details class="menu" id="job-menu">
+            <summary>更多</summary>
+            <div class="menu-panel">
+              <label class="menu-field">
+                <span>本任务提示词</span>
+                <select id="job-prompt"></select>
+              </label>
+              <label class="menu-field">
+                <span>本文档字数口径</span>
+                <select id="doc-rule"></select>
+              </label>
+              <button type="button" id="quote-btn">报价</button>
+              <button type="button" id="payment-btn">收款</button>
+              <button type="button" id="reply-btn">回信</button>
+              <button type="button" id="replace-btn">替换</button>
+              <button type="button" id="review-all-btn">全部标已审</button>
+              <button type="button" id="review-none-btn">取消已审</button>
+              <button type="button" id="shortcuts-menu-btn">快捷键…</button>
+            </div>
+          </details>
+          </div>
+        </div>
+        <div class="doc-progress" aria-hidden="true"><span id="progress-fill"></span></div>
+        <div class="docs" id="doc-list" hidden></div>
+        <div class="segments" id="segment-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="drop-zone" id="drop-zone" hidden>
+    <div class="drop-card">松手，导入这份 .docx
+      <small>放进当前任务；没有任务就按文件名新建一个</small>
+    </div>
+  </div>
+
+  <div class="sheet" id="quote-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>报价</strong>
+        <button type="button" class="ghost" id="quote-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field">
+          <span>计费规则</span>
+          <select id="quote-rule"></select>
+        </label>
+        <label class="field">
+          <span>加急</span>
+          <select id="quote-urgency">
+            <option value="normal">不加急</option>
+            <option value="48h">48 小时</option>
+            <option value="24h">24 小时</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>有效期（天，0 表示不限）</span>
+          <input id="quote-valid-days" type="number" min="0" max="365" value="14" />
+        </label>
+        <details id="rule-editor">
+          <summary>编辑这条规则</summary>
+          <label class="field"><span>名称</span><input id="prule-name" maxlength="80" /></label>
+          <div class="row">
+            <input id="prule-price" type="number" step="0.01" placeholder="单价（元）" />
+            <input id="prule-min" type="number" step="0.01" placeholder="起步价（元）" />
+          </div>
+          <div class="row">
+            <select id="prule-unit">
+              <option value="per_1k_words">每千字</option>
+              <option value="per_word">每词</option>
+              <option value="per_page">每页</option>
+              <option value="flat">整单</option>
+            </select>
+            <input id="prule-currency" maxlength="3" placeholder="CNY" style="width:80px" />
+            <input id="prule-days" type="number" min="0" max="365" placeholder="账期" style="width:90px" />
+          </div>
+          <div class="row">
+            <input id="prule-24h" type="number" step="0.1" placeholder="24h 系数" />
+            <input id="prule-48h" type="number" step="0.1" placeholder="48h 系数" />
+            <input id="prule-format" type="number" step="0.01" placeholder="排版附加率" />
+          </div>
+          <button type="button" id="prule-save">保存规则</button>
+        </details>
+        <div class="quote-summary" id="quote-summary">—</div>
+        <div class="quote-actions">
+          <button type="button" class="primary" id="quote-save">保存报价</button>
+          <button type="button" id="delivery-btn">生成交付包</button>
+          <button type="button" id="quote-copy">复制话术</button>
+          <button type="button" id="quote-pdf">导出 PDF</button>
+        </div>
+        <pre class="quote-text" id="quote-text"></pre>
+        <h3 class="sheet-sub">历史报价</h3>
+        <div id="quote-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="check-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>交稿前检查</strong>
+        <button type="button" class="ghost" id="check-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="check-summary" id="check-summary">检查中…</div>
+        <div class="issues" id="check-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="assets-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>老底</strong>
+        <button type="button" class="ghost" id="assets-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field">
+          <span>文件夹路径</span>
+          <input id="assets-path" placeholder="D:\旧稿\2025" maxlength="1000" />
+        </label>
+        <div class="row">
+          <button type="button" id="assets-scan">扫描</button>
+          <button type="button" class="primary" id="assets-import">导入</button>
+          <button type="button" id="assets-template">下载模板</button>
+        </div>
+        <p class="muted small" style="margin:8px 0 0">
+          模板只说明格式；导入仍是选文件夹扫描。也可以把文件或文件夹直接拖进这个窗口。
+        </p>
+        <p class="muted small" id="assets-status" style="margin:8px 0"></p>
+        <div id="assets-preview"></div>
+
+        <h3 class="sheet-sub">批次</h3>
+        <div id="assets-batches"></div>
+
+        <h3 class="sheet-sub">检索</h3>
+        <div class="row">
+          <input id="assets-q" placeholder="查一句原文，或一个词" />
+          <button type="button" id="assets-search">查</button>
+        </div>
+        <div id="assets-results" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="ledger-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong id="ledger-title">账本</strong>
+        <div>
+          <button type="button" class="ghost" id="ledger-new">新建任务</button>
+          <button type="button" class="ghost" id="ledger-export">导出 CSV</button>
+          <button type="button" class="ghost" id="ledger-back" hidden>返回列表</button>
+          <button type="button" class="ghost" id="ledger-close" title="关闭" aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="sheet-body" id="ledger-body"></div>
+    </div>
+  </div>
+
+  <div class="sheet" id="reply-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong id="reply-title">回信</strong>
+        <button type="button" class="ghost" id="reply-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <label class="field"><span>主题（留空自动加 Re:）</span><input id="reply-subject" maxlength="300" /></label>
+        <label class="field"><span>正文</span><textarea id="reply-body" rows="6"></textarea></label>
+        <label class="field"><span><input type="checkbox" id="reply-attach" checked style="width:auto" /> 附上导出的译文</span></label>
+        <div class="row"><button type="button" class="primary" id="reply-send">发送</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="glossary-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>术语</strong>
+        <button type="button" class="ghost" id="glossary-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="row">
+          <button type="button" id="term-template">下载模板</button>
+          <button type="button" id="term-import-btn">导入 CSV / XLSX</button>
+          <button type="button" id="term-import-dir-btn">导入文件夹</button>
+          <input type="file" id="term-dir-input" webkitdirectory directory multiple hidden />
+          <input type="file" id="term-import-file" accept=".csv,.xlsx" hidden />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="term-ai" hidden>AI 抽取候选术语</button>
+        </div>
+        <div id="term-ai-results"></div>
+        <p class="muted small" style="margin:8px 0 0">
+          导入后，翻译时程序会自动匹配原文里的术语并强制按词表译；这是规则匹配，不是让模型自己判断。
+        </p>
+        <div class="row" style="margin-top:12px">
+          <input id="term-source" placeholder="原文词，如 payment" maxlength="100" />
+          <input id="term-target" placeholder="规定译法，如 付款" maxlength="100" />
+          <button type="button" class="primary" id="term-save">保存</button>
+        </div>
+        <div id="term-list" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="match-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>AI 老底匹配</strong>
+        <button type="button" class="ghost" id="match-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" id="match-source" style="margin:0 0 10px"></p>
+        <div id="match-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="mail-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>最近收信</strong>
+        <div class="row" style="gap:8px">
+          <button type="button" id="mail-clear-read">清理已读</button>
+          <button type="button" class="ghost" id="mail-close" title="关闭" aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" style="margin:0 0 10px">
+          只清理 Margin 里的收信记录，不会删除或改动邮箱里的邮件。
+        </p>
+        <div id="mail-sheet-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="activity-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>活动</strong>
+        <button type="button" class="ghost" id="activity-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small" style="margin:0 0 10px">建单、导入、翻译、导出、收款，按时间倒序。</p>
+        <div id="activity-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="license-sheet" hidden>
+    <div class="sheet-panel wide">
+      <div class="sheet-head">
+        <strong>授权</strong>
+        <button type="button" class="ghost" id="license-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div id="license-status" class="license-status"></div>
+        <div class="license-plans">
+          <div><b>月付</b><span>¥39 / 月</span></div>
+          <div><b>季付</b><span>¥99 / 季</span></div>
+          <div><b>年付</b><span>¥299 / 年 · 推荐</span></div>
+          <div><b>买断</b><span>¥899 · 永久</span></div>
+        </div>
+        <p class="muted small" style="margin:10px 0 6px">
+          购买后把授权文件粘在下面，或直接选择文件。授权只存本地，不上传译文。
+        </p>
+        <textarea id="license-token" rows="3" placeholder="粘贴授权文件 JSON"></textarea>
+        <div class="row" style="align-items:center;gap:8px">
+          <input type="file" id="license-file" accept=".json,.txt" style="width:auto" />
+          <button type="button" class="primary" id="license-activate">激活</button>
+          <button type="button" id="license-deactivate">注销本机</button>
+          <label class="muted small" style="display:flex;align-items:center;gap:5px;margin-left:auto">
+            <input type="checkbox" id="license-auto" style="width:auto" /> 自动续购
+          </label>
+        </div>
+        <p class="muted small" style="margin:10px 0 0">
+          离线签名校验 · 设备绑定 · 到期前 3 天提醒 · 到期后回到 Standard，数据与译文不动。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="replace-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>批量替换</strong>
+        <button type="button" class="ghost" id="replace-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="row">
+          <input id="replace-find" placeholder="查找" maxlength="200" />
+          <input id="replace-with" placeholder="替换为" maxlength="200" />
+        </div>
+        <label class="field"><span><input type="checkbox" id="replace-case" style="width:auto" /> 区分大小写</span></label>
+        <div class="row">
+          <button type="button" id="replace-preview">预览</button>
+          <button type="button" class="primary" id="replace-apply">全部替换</button>
+        </div>
+        <p class="muted small" id="replace-status" style="margin:8px 0"></p>
+        <div id="replace-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="system-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>系统</strong>
+        <button type="button" class="ghost" id="system-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <h3 class="sheet-sub" style="margin-top:0">健康检查</h3>
+        <div id="health-list"></div>
+        <h3 class="sheet-sub">备份</h3>
+        <div class="row">
+          <button type="button" class="primary" id="backup-btn">立即备份</button>
+          <button type="button" id="backup-refresh">刷新列表</button>
+        </div>
+        <p class="muted small" id="backup-status" style="margin:8px 0"></p>
+        <div id="backup-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="clients-sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong>客户</strong>
+        <button type="button" class="ghost" id="clients-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <div id="clients-list"></div>
+        <h3 class="sheet-sub">合并重复客户</h3>
+        <p class="muted small" style="margin:0 0 8px">同一家公司因改名、邮件显示名不同产生了多条档案时，用这里并成一条；行业分类直接改上面的「行业」。</p>
+        <div class="row">
+          <select id="merge-source" style="flex:1"></select>
+          <span class="muted small">并入</span>
+          <select id="merge-target" style="flex:1"></select>
+          <button type="button" id="merge-btn">合并</button>
+        </div>
+        <p class="muted small" id="clients-status" style="margin:8px 0"></p>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="confirm-dialog" class="dialog">
+    <h3 id="confirm-title" style="margin:0 0 10px">确认</h3>
+    <p id="confirm-body" class="muted small" style="margin:0 0 16px;white-space:pre-wrap"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="confirm-cancel">取消</button>
+      <button type="button" class="primary" id="confirm-ok">确定</button>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts-dialog" class="dialog">
+    <h3 style="margin:0 0 6px">快捷键</h3>
+    <table class="shortcut-table">
+      <tr><td>J / K</td><td>不在输入框时，切到下一段 / 上一段</td></tr>
+      <tr><td>Ctrl + J / K</td><td>正在输入时也能切段</td></tr>
+      <tr><td>Ctrl + S</td><td>保存当前段落</td></tr>
+      <tr><td>V</td><td>编辑 / 预览切换</td></tr>
+      <tr><td>Esc</td><td>关闭弹层</td></tr>
+    </table>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="shortcuts-close">知道了</button>
+    </div>
+  </dialog>
+
+  <dialog id="register-dialog" class="dialog">
+    <h3 style="margin:0 0 10px">微软应用注册</h3>
+    <p class="muted small" style="margin:0 0 10px">
+      Outlook / Microsoft 365 收发信需要先在 Azure 注册一个允许公共客户端的应用，
+      把客户端 ID 填在下面，再点「开始登录」。之后把登录后的账号保存即可。
+    </p>
+    <ol class="muted small" style="padding-left:18px;line-height:1.9;margin:0 0 14px">
+      <li>Azure 门户 → 应用注册 → 新注册</li>
+      <li>账户类型选「个人 Microsoft 账户」或含工作/学校账户</li>
+      <li>在「身份验证」里允许公共客户端流</li>
+      <li>把「应用程序(客户端) ID」填在下面</li>
+    </ol>
+    <label class="field">
+      <span>客户端 ID</span>
+      <input id="mail-client-id" maxlength="200" placeholder="Azure 应用注册里的客户端 ID" />
+    </label>
+    <p class="muted small" id="oauth-status" style="margin:8px 0 0"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="register-close" title="关闭" aria-label="关闭">×</button>
+      <button type="button" class="primary" id="register-login">开始登录</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script>window.__STUDIO__ = { token: "__STUDIO_TOKEN__", port: __STUDIO_PORT__ };</script>
+  <script>
+    const studio = window.__STUDIO__;
+    const UNIT_NAMES = { per_1k_words: "千字", per_word: "词", per_page: "页", flat: "整单" };
+    const MAIL_PRESETS = {
+      qq: { imap_host: "imap.qq.com", imap_port: 993, smtp_host: "smtp.qq.com", smtp_port: 465 },
+      "163": { imap_host: "imap.163.com", imap_port: 993, smtp_host: "smtp.163.com", smtp_port: 465 },
+      gmail: { imap_host: "imap.gmail.com", imap_port: 993, smtp_host: "smtp.gmail.com", smtp_port: 465 },
+      outlook: { imap_host: "outlook.office365.com", imap_port: 993, smtp_host: "smtp-mail.outlook.com", smtp_port: 587 },
+      custom: {},
+    };
+    const ISSUE_LABELS = {
+      untranslated: "未译",
+      same_as_source: "疑漏译",
+      number: "数字",
+      inconsistent: "一致性",
+      format: "格式",
+      document: "文档",
+    };
+    const LANGUAGES = [
+      ["en", "英语"],
+      ["zh", "中文"],
+      ["ja", "日语"],
+      ["ko", "韩语"],
+      ["fr", "法语"],
+      ["de", "德语"],
+      ["es", "西语"],
+      ["ru", "俄语"],
+      ["pt", "葡语"],
+      ["it", "意语"],
+    ];
+
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false, celebratedDoc: null, checkIssueCount: 0, jobsLimit: 30, jobsHasMore: false, previewLimit: 120 };
+
+    function fillLanguageSelects() {
+      for (const [id, fallback] of [
+        ["job-source-lang", "en"],
+        ["job-target-lang", "zh"],
+        ["mail-source-lang", "en"],
+        ["mail-target-lang", "zh"],
+      ]) {
+        const node = $(id);
+        if (!node) continue;
+        node.replaceChildren(
+          ...LANGUAGES.map(([value, label]) => el("option", { value, text: label }))
+        );
+        node.value = fallback;
+      }
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    function el(tag, props = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(props)) {
+        if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+        else if (value !== undefined && value !== null) node.setAttribute(key, value);
+      }
+      for (const child of children) if (child) node.append(child);
+      return node;
+    }
+
+    async function api(path, options = {}) {
+      const headers = { "X-Studio-Token": studio.token, ...(options.headers || {}) };
+      if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+      const response = await fetch(path, { ...options, headers });
+      if (!response.ok) {
+        let detail = response.statusText;
+        try {
+          const data = await response.json();
+          if (data && data.detail) detail = data.detail;
+        } catch (error) {}
+        let message;
+        if (typeof detail === "string") {
+          message = detail;
+        } else if (Array.isArray(detail)) {
+          message = detail
+            .slice(0, 3)
+            .map((item) => {
+              const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "";
+              if (item.type === "missing") return `缺少字段：${field || "必填项"}`;
+              if (item.type === "int_parsing" || item.type === "int_type") {
+                return `${field || "字段"}要填数字`;
+              }
+              return `${field ? `${field}：` : ""}${item.msg || "填写有误"}`;
+            })
+            .join("；");
+        } else {
+          message = (detail && detail.message) || "请求失败";
+        }
+        const failure = new Error(message);
+        failure.status = response.status;
+        failure.detail = detail;
+        throw failure;
+      }
+      if (response.status === 204) return null;
+      return response.json();
+    }
+
+    let toastTimer = null;
+    function confirmDialog(message, { title = "确认", okLabel = "确定" } = {}) {
+      const dialog = $("confirm-dialog");
+      $("confirm-title").textContent = title;
+      $("confirm-body").textContent = message;
+      $("confirm-ok").textContent = okLabel;
+      return new Promise((resolve) => {
+        const finish = (value) => {
+          $("confirm-ok").removeEventListener("click", onOk);
+          $("confirm-cancel").removeEventListener("click", onCancel);
+          if (dialog.open) dialog.close();
+          resolve(value);
+        };
+        const onOk = () => finish(true);
+        const onCancel = () => finish(false);
+        $("confirm-ok").addEventListener("click", onOk);
+        $("confirm-cancel").addEventListener("click", onCancel);
+        dialog.addEventListener("cancel", () => finish(false), { once: true });
+        dialog.showModal();
+      });
+    }
+
+    function toast(message, kind = "ok") {
+      const node = $("toast");
+      node.textContent = message;
+      node.className = "toast" + (kind === "ok" ? "" : " " + kind);
+      node.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+    }
+
+    function applyTheme(choice) {
+      const dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.dataset.choice = choice;
+      localStorage.setItem("aura.theme", choice);
+      document.querySelectorAll("#theme-switch button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.choice === choice));
+      });
+    }
+
+    function bindTheme() {
+      const choice = localStorage.getItem("aura.theme") || "system";
+      applyTheme(choice);
+      document.querySelectorAll("#theme-switch button").forEach((button) => {
+        button.addEventListener("click", () => applyTheme(button.dataset.choice));
+      });
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if ((localStorage.getItem("aura.theme") || "system") === "system") applyTheme("system");
+      });
+    }
+
+    const LICENSE_STATE_LABELS = {
+      active: "有效",
+      expiring: "临期",
+      expired: "已过期",
+      perpetual: "买断",
+      missing: "未激活",
+      invalid: "授权无效",
+      clock_tampered: "时钟异常",
+    };
+    const LICENSE_PLAN_LABELS = {
+      monthly: "月付",
+      quarterly: "季付",
+      yearly: "年付",
+      perpetual: "买断",
+    };
+
+    async function loadLicense(notify = false) {
+      const box = $("license-status");
+      try {
+        const data = await api("/api/license");
+        const plan = LICENSE_PLAN_LABELS[data.plan] || "Standard";
+        const state = LICENSE_STATE_LABELS[data.state] || data.state;
+        let detail = "";
+        if (data.state === "expiring" || data.state === "active") {
+          detail = `有效期至 ${String(data.expires_at || "").slice(0, 10)} · 还剩 ${data.days_left} 天`;
+        } else if (data.state === "perpetual") {
+          detail = "永久使用当前大版本";
+        } else if (data.state === "expired") {
+          detail = "已回到 Standard；数据与译文不动";
+        } else if (data.state === "missing") {
+          detail = "当前为 Standard，激活后可用 Pro";
+        } else if (data.state === "clock_tampered") {
+          detail = "系统时间异常，请校准时间或导入新授权";
+        } else {
+          detail = data.reason || "授权文件校验失败";
+        }
+        box.classList.toggle(
+          "warn",
+          ["expiring", "expired", "clock_tampered", "invalid"].includes(data.state)
+        );
+        box.replaceChildren(
+          el("b", { text: `${plan} · ${state}` }),
+          el("span", { text: detail })
+        );
+        $("license-auto").checked = Boolean(data.auto_renew);
+        if (notify && data.state === "expiring") {
+          toast(`授权还剩 ${data.days_left} 天，记得续购`, "warn");
+        }
+      } catch (error) {
+        box.replaceChildren(el("span", { text: error.message }));
+      }
+    }
+
+    async function openLicenseSheet() {
+      $("license-sheet").hidden = false;
+      await loadLicense();
+    }
+
+    async function activateLicense() {
+      const token = $("license-token").value.trim();
+      if (!token) {
+        toast("先粘贴授权文件或选择文件", "warn");
+        return;
+      }
+      try {
+        await api("/api/license/activate", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        });
+        await loadLicense();
+        toast("授权已激活", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function toggleAutoRenew() {
+      try {
+        const data = await api("/api/license/auto-renew", {
+          method: "POST",
+          body: JSON.stringify({ enabled: $("license-auto").checked }),
+        });
+        $("license-auto").checked = Boolean(data.auto_renew);
+        toast(data.auto_renew ? "已开启自动续购" : "已关闭自动续购", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deactivateLicense() {
+      if (!await confirmDialog("注销本机授权？需要时可以用授权文件重新激活。")) return;
+      try {
+        await api("/api/license/deactivate", { method: "POST" });
+        $("license-token").value = "";
+        await loadLicense();
+        toast("已注销本机授权", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function loadSettings() {
+      const data = await api("/api/settings");
+      state.rules = data.rules;
+      state.defaultRuleId = data.default_rule_id;
+      const select = $("rule-select");
+      select.replaceChildren(...state.rules.map((rule) => el("option", { value: rule.id, text: rule.name })));
+      const saved = localStorage.getItem("aura.rule");
+      select.value = state.rules.some((rule) => rule.id === saved) ? saved : state.defaultRuleId;
+      $("rule-vars").textContent = "可用变量：" + data.variables.join("、");
+      updateRuleDesc();
+      $("font-family").value = (data.export_font && data.export_font.family) || "";
+      $("font-size").value =
+        data.export_font && data.export_font.size_pt != null ? String(data.export_font.size_pt) : "";
+
+      $("llm-base").value = (data.llm && data.llm.base_url) || "";
+      $("llm-model").value = (data.llm && data.llm.model) || "";
+      $("llm-key").value = "";
+      $("llm-key").placeholder =
+        data.llm && data.llm.has_key ? `已保存 ${data.llm.key_hint}，留空不改` : "粘贴 API Key";
+
+      state.llmProviders = data.llm_providers || [];
+      state.promptPresets = data.prompt_presets || [];
+      state.llmPrefs = {
+        thinking: (data.llm && data.llm.thinking) || "auto",
+        effort: (data.llm && data.llm.reasoning_effort) || "",
+      };
+      $("llm-provider").replaceChildren(
+        ...state.llmProviders.map((provider) => el("option", { value: provider.id, text: provider.label }))
+      );
+      $("llm-provider").value = (data.llm && data.llm.provider) || "custom";
+      $("prompt-preset").replaceChildren(
+        ...(data.prompt_presets || []).map((preset) =>
+          el("option", { value: preset.id, text: preset.name })
+        )
+      );
+      $("job-prompt").replaceChildren(
+        el("option", { value: "", text: "全局提示词" }),
+        ...(data.prompt_presets || []).map((preset) =>
+          el("option", { value: preset.id, text: preset.name })
+        )
+      );
+      $("prompt-preset").value = (data.prompt && data.prompt.preset) || "general";
+      $("prompt-custom").value = (data.prompt && data.prompt.custom) || "";
+      state.edition = data.edition || { name: "standard", label: "Standard", capabilities: {} };
+      const caps = state.edition.capabilities || {};
+      const badge = $("edition-badge");
+      badge.hidden = false;
+      badge.textContent = state.edition.label || state.edition.name;
+      badge.classList.toggle("pro", state.edition.name === "pro");
+      badge.title =
+        (state.edition.name === "pro"
+          ? "Pro：AI 术语抽取、AI 老底匹配、AI 提示词优化。"
+          : "Standard：术语与老底用程序匹配，AI 识别需 Pro。") +
+        (state.edition.switchable ? " 测试版：点击切换版本" : "");
+      $("llm-summary").textContent =
+        data.llm && data.llm.base_url && data.llm.model
+          ? `已配置 ${data.llm.model}${data.llm.has_key ? `（${data.llm.key_hint}）` : "（未填 Key）"}`
+          : "未配置";
+      $("prompt-custom").disabled = !caps.custom_prompt;
+      $("prompt-custom").placeholder = caps.custom_prompt
+        ? "例如：称呼统一用「您」；公司名保留英文不译"
+        : "Standard 版只用内置预设；Pro 可自定义并由 AI 优化";
+      $("prompt-ai").hidden = !caps.ai_prompt;
+      $("term-ai").hidden = !caps.ai_terms;
+      updatePromptDesc();
+      $("translate-context").value = String((data.translate && data.translate.context) ?? 1);
+      syncLlmProvider(false);
+
+      state.pricingRules = await api("/api/pricing-rules");
+      $("quote-rule").replaceChildren(
+        ...state.pricingRules.map((rule) =>
+          el("option", {
+            value: rule.id,
+            text: `${rule.name} · ¥${(rule.unit_price_cents / 100).toFixed(2)}/${UNIT_NAMES[rule.unit_type] || ""}`,
+          })
+        )
+      );
+      const preferred = state.pricingRules.find((rule) => rule.is_default) || state.pricingRules[0];
+      if (preferred) $("quote-rule").value = preferred.id;
+
+      const mail = await api("/api/mail/account");
+      if (mail.configured) {
+        $("mail-provider").value = mail.provider || "custom";
+        $("mail-email").value = mail.email || "";
+        $("mail-imap").value = mail.imap_host || "";
+        $("mail-imap-port").value = mail.imap_port ?? 993;
+        $("mail-smtp").value = mail.smtp_host || "";
+        $("mail-smtp-port").value = mail.smtp_port ?? 465;
+        $("mail-folder").value = mail.folder || "INBOX";
+        $("mail-allow").value = mail.allow_senders || "";
+        $("mail-keywords").value = mail.keywords || "";
+        $("mail-client-id").value = mail.client_id || "";
+        $("mail-source-lang").value = mail.default_source_lang || "en";
+        $("mail-target-lang").value = mail.default_target_lang || "zh";
+        $("mail-password").placeholder = mail.has_password ? "已保存，留空不改" : "邮箱设置里生成的授权码";
+      } else {
+        applyMailPreset("qq");
+      }
+      $("mail-auto").checked = Boolean(data.mail_auto && data.mail_auto.enabled);
+      $("mail-auto-interval").value = (data.mail_auto && data.mail_auto.interval_minutes) || 5;
+      $("mail-summary").textContent = mail.configured
+        ? `已配置 ${mail.email}`
+        : "未配置";
+      syncMailRegister(Boolean(mail.configured && mail.has_token));
+      $("mail-error").textContent = mail.last_error && mail.last_error.message
+        ? `上次自动收信失败（${(mail.last_error.at || "").slice(0, 16).replace("T", " ")}）：${mail.last_error.message}`
+        : "";
+      if (mail.configured) await loadMailMessages();
+    }
+
+    async function loadMailMessages(targetId = "mail-recent") {
+      const box = $(targetId);
+      if (!box) return;
+      try {
+        const rows = await api("/api/mail/messages?limit=20");
+        if (!rows.length) {
+          box.replaceChildren(el("p", { class: "muted small", text: "还没有收过信。" }));
+          return;
+        }
+        box.replaceChildren(
+          ...rows.map((row) =>
+            el("button", {
+              type: "button",
+              class: "mail-row" + (row.read ? "" : " unread"),
+              onclick: async () => {
+                if (!row.read) {
+                  await api(`/api/mail/messages/${row.id}/read`, { method: "POST" });
+                  await loadMailMessages("mail-recent");
+                  await loadMailMessages("mail-sheet-list");
+                }
+              },
+            },
+              el("span", { class: "mail-dot" }),
+              el("span", { class: "mail-subject", text: row.subject || "(无主题)" }),
+              el("span", {
+                class: "mail-meta",
+                text: `${row.sender} · ${row.status === "job_created" ? "已建单" : "已忽略"}${
+                  row.reason ? `（${row.reason}）` : ""
+                }`,
+              })
+            )
+          )
+        );
+      } catch (error) {
+        box.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function openMailSheet() {
+      $("mail-sheet").hidden = false;
+      await loadMailMessages("mail-sheet-list");
+    }
+
+    async function openActivitySheet() {
+      $("activity-sheet").hidden = false;
+      await loadActivity();
+    }
+
+    async function loadActivity() {
+      const box = $("activity-list");
+      try {
+        const data = await api("/api/activity?limit=50");
+        const rows = data.items || [];
+        if (!rows.length) {
+          box.replaceChildren(el("p", { class: "muted small", text: "还没有活动。" }));
+          return;
+        }
+        const icons = { 翻译: "译", 收款: "¥", 交付: "⇩", 任务: "•" };
+        box.replaceChildren(
+          ...rows.map((row) =>
+            el("div", { class: "activity-row" },
+              el("div", {
+                class: "activity-icon" + (row.category === "翻译" ? " signal" : ""),
+                text: icons[row.category] || "•",
+              }),
+              el("div", { class: "activity-body" },
+                el("b", { text: `${row.job_title} · ${row.text}` }),
+                row.detail ? el("span", { text: row.detail }) : null
+              ),
+              el("span", { class: "activity-time", text: formatTime(row.created_at) })
+            )
+          )
+        );
+      } catch (error) {
+        box.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function clearReadMail() {
+      if (!(await confirmDialog("清理已读记录？只删 Margin 里的记录，不动邮箱里的邮件。", { okLabel: "清理" }))) {
+        return;
+      }
+      try {
+        const data = await api("/api/mail/messages/read", { method: "DELETE" });
+        toast(`已清理 ${data.deleted} 条已读记录`, "ok");
+        await loadMailMessages("mail-recent");
+        await loadMailMessages("mail-sheet-list");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function filesFromDataTransfer(dataTransfer) {
+      const items = [...(dataTransfer.items || [])];
+      const entries = items
+        .map((item) => item.webkitGetAsEntry && item.webkitGetAsEntry())
+        .filter(Boolean);
+      if (!entries.length) return [...dataTransfer.files];
+      const out = [];
+      const walk = async (entry) => {
+        if (entry.isFile) {
+          const file = await new Promise((resolve) => entry.file(resolve));
+          out.push(file);
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const batch = await new Promise((resolve) => reader.readEntries(resolve));
+          for (const child of batch) await walk(child);
+        }
+      };
+      for (const entry of entries) await walk(entry);
+      return out;
+    }
+
+    function syncMailRegister(hasToken) {
+      const isOutlook = $("mail-provider").value === "outlook";
+      $("mail-register-row").hidden = !isOutlook;
+      const state = $("mail-register-state");
+      state.textContent = hasToken ? "已注册" : "未注册";
+      state.classList.toggle("on", Boolean(hasToken));
+    }
+
+    async function toggleEdition() {
+      if (!state.edition || !state.edition.switchable) return;
+      const next = state.edition.name === "pro" ? "standard" : "pro";
+      const label = next === "pro" ? "Pro" : "Standard";
+      if (!await confirmDialog(`切换到 ${label} 版？同一份数据不会变，只是能力开关。`)) return;
+      try {
+        await api("/api/settings/edition", {
+          method: "PUT",
+          body: JSON.stringify({ name: next }),
+        });
+        await loadSettings();
+        renderSegments();
+        toast(`已切换到 ${label} 版`, "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function applyMailPreset(provider) {
+      const preset = MAIL_PRESETS[provider] || {};
+      if (!preset.imap_host) return;
+      $("mail-imap").value = preset.imap_host;
+      $("mail-imap-port").value = preset.imap_port;
+      $("mail-smtp").value = preset.smtp_host;
+      $("mail-smtp-port").value = preset.smtp_port;
+    }
+
+    async function saveMail() {
+      const payload = {
+        email: $("mail-email").value.trim(),
+        provider: $("mail-provider").value,
+        imap_host: $("mail-imap").value.trim(),
+        imap_port: Number($("mail-imap-port").value) || 993,
+        smtp_host: $("mail-smtp").value.trim(),
+        smtp_port: Number($("mail-smtp-port").value) || 465,
+        folder: $("mail-folder").value.trim() || "INBOX",
+        allow_senders: $("mail-allow").value.trim(),
+        keywords: $("mail-keywords").value.trim(),
+        client_id: $("mail-client-id").value.trim(),
+        default_source_lang: $("mail-source-lang").value,
+        default_target_lang: $("mail-target-lang").value,
+        password: $("mail-password").value ? $("mail-password").value.trim() : null,
+      };
+      if (!payload.email) {
+        toast("先填邮箱地址", "warn");
+        return;
+      }
+      if (!payload.allow_senders && !payload.keywords) {
+        toast("发件邮箱白名单和关键词至少填一个，否则不会建单", "warn");
+        return;
+      }
+      try {
+        const data = await api("/api/mail/account", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        $("mail-password").value = "";
+        $("mail-password").placeholder = data.has_password
+          ? "已保存，留空不改"
+          : "邮箱设置里生成的授权码";
+        await api("/api/settings/mail-auto", {
+          method: "PUT",
+          body: JSON.stringify({
+            enabled: $("mail-auto").checked,
+            interval_minutes: Number($("mail-auto-interval").value) || 5,
+          }),
+        });
+        $("mail-status").textContent = "已保存";
+        $("mail-summary").textContent = `已配置 ${data.email}`;
+        syncMailRegister(Boolean(data.has_token));
+        toast("邮箱已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function startOAuth() {
+      const clientId = $("mail-client-id").value.trim();
+      if (!clientId) {
+        toast("先填 Azure 应用注册里的客户端 ID", "warn");
+        return;
+      }
+      $("oauth-status").textContent = "申请登录代码…";
+      try {
+        const data = await api("/api/mail/oauth/start", {
+          method: "POST",
+          body: JSON.stringify({ client_id: clientId }),
+        });
+        $("oauth-status").textContent =
+          data.message || `打开 ${data.verification_uri}，输入代码 ${data.user_code}`;
+        clearInterval(state.oauthTimer);
+        state.oauthTimer = setInterval(async () => {
+          try {
+            const result = await api("/api/mail/oauth/poll", {
+              method: "POST",
+              body: JSON.stringify({ client_id: clientId, device_code: data.device_code }),
+            });
+            if (result.ok) {
+              clearInterval(state.oauthTimer);
+              $("oauth-status").textContent = "已登录，可以点「测试」了";
+              $("register-dialog").close();
+              syncMailRegister(true);
+              toast("微软账号已授权", "ok");
+            } else if (!result.pending) {
+              clearInterval(state.oauthTimer);
+              $("oauth-status").textContent = result.message || "登录失败";
+            }
+          } catch (error) {
+            clearInterval(state.oauthTimer);
+            $("oauth-status").textContent = error.message;
+          }
+        }, (data.interval || 5) * 1000);
+      } catch (error) {
+        $("oauth-status").textContent = error.message;
+      }
+    }
+
+    async function testMail() {
+      $("mail-status").textContent = "测试中…";
+      try {
+        const data = await api("/api/mail/test", {
+          method: "POST",
+          body: JSON.stringify({
+            email: $("mail-email").value.trim(),
+            provider: $("mail-provider").value,
+            imap_host: $("mail-imap").value.trim(),
+            imap_port: Number($("mail-imap-port").value) || 993,
+            smtp_host: $("mail-smtp").value.trim(),
+            smtp_port: Number($("mail-smtp-port").value) || 465,
+            password: $("mail-password").value.trim() || null,
+            client_id: $("mail-client-id").value.trim(),
+          }),
+        });
+        $("mail-status").textContent = data.message;
+        toast(data.ok ? "连接正常" : data.message, data.ok ? "ok" : "error");
+      } catch (error) {
+        $("mail-status").textContent = error.message;
+      }
+    }
+
+    async function syncMail() {
+      $("mail-status").textContent = "收信中…";
+      try {
+        const data = await api("/api/mail/sync", { method: "POST" });
+        $("mail-status").textContent =
+          `处理 ${data.fetched} 封${data.mode === "unseen" ? "未读" : ""}：新建 ${data.created} 个任务，忽略 ${data.ignored} 封，重复 ${data.skipped} 封`;
+        toast(`新建 ${data.created} 个任务`, "ok");
+        $("mail-error").textContent = "";
+        await loadMailMessages();
+        await loadJobs();
+      } catch (error) {
+        $("mail-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    function openReply() {
+      if (!state.job) return;
+      $("reply-sheet").hidden = false;
+      $("reply-title").textContent = `回信：${state.job.title}`;
+      $("reply-subject").value = "";
+      $("reply-body").value = "";
+      $("reply-attach").checked = true;
+    }
+
+    async function sendReply() {
+      if (!state.job) return;
+      const body = $("reply-body").value.trim();
+      if (!body) {
+        toast("正文不能为空", "warn");
+        return;
+      }
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/reply`, {
+          method: "POST",
+          body: JSON.stringify({
+            body,
+            subject: $("reply-subject").value.trim() || null,
+            attach_output: $("reply-attach").checked,
+          }),
+        });
+        const extra = data.attachments.length ? `，附 ${data.attachments.length} 个文件` : "";
+        toast(`已发送给 ${data.to}${extra}`, "ok");
+        $("reply-sheet").hidden = true;
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function updateRuleDesc() {
+      const rule = state.rules.find((item) => item.id === $("rule-select").value);
+      $("rule-desc").textContent = rule ? `公式：${rule.formula}${rule.description ? "（" + rule.description + "）" : ""}` : "";
+    }
+
+    async function loadJobs(reset = true) {
+      const params = new URLSearchParams();
+      const keyword = $("job-search").value.trim();
+      const status = $("job-status-filter").value;
+      if (keyword) params.set("q", keyword);
+      if (status) params.set("status", status);
+      params.set("limit", String(state.jobsLimit + 1));
+      if (!reset) params.set("offset", String(state.jobs.length));
+      if (!state.jobsLoaded) {
+        $("job-list").replaceChildren(
+          ...Array.from({ length: 3 }, () => el("div", { class: "skeleton" }))
+        );
+      }
+      const data = await api(`/api/jobs?${params.toString()}`);
+      const rows = data.slice(0, state.jobsLimit);
+      state.jobs = reset ? rows : state.jobs.concat(rows);
+      state.jobsHasMore = data.length > state.jobsLimit;
+      state.jobsLoaded = true;
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const list = $("job-list");
+      if (!state.jobs.length) {
+        list.replaceChildren(
+          el("div", { class: "empty-state" },
+            el("strong", { text: "还没有任务" }),
+            el("div", { text: "把 .docx / .xlsx / .pptx / .pdf 拖进来，或先建一个任务。" })
+          )
+        );
+        return;
+      }
+      const rows = state.jobs.map((job) => el("div", {
+        class: "job-row" + (state.job && state.job.id === job.id ? " active" : ""),
+      },
+        el("button", {
+          class: "job" + (state.job && state.job.id === job.id ? " active" : ""),
+          type: "button",
+          onclick: () => selectJob(job.id),
+        },
+          el("span", { class: "job-title" },
+            el("span", { class: `status-dot st-${job.status}` }),
+            el("span", { text: job.title })
+          ),
+          el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"}→${job.target_lang || "zh"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
+        ),
+        el("button", {
+          class: "mini",
+          type: "button",
+          title: "改名",
+          onclick: () => renameJob(job),
+        }, "✎"),
+        el("button", {
+          class: "mini",
+          type: "button",
+          title: "删除任务",
+          onclick: () => deleteJob(job),
+        }, "×"),
+      ));
+      if (state.jobsHasMore) {
+        rows.push(
+          el("button", {
+            class: "load-more",
+            type: "button",
+            onclick: () => loadJobs(false),
+          }, `加载更多（已显示 ${state.jobs.length} 个）`)
+        );
+      }
+      list.replaceChildren(...rows);
+    }
+
+    function updatePromptDesc() {
+      const preset = state.promptPresets.find((item) => item.id === $("prompt-preset").value);
+      $("prompt-desc").textContent = preset ? preset.description : "";
+    }
+
+    async function savePrompt() {
+      try {
+        await api("/api/settings/prompt", {
+          method: "PUT",
+          body: JSON.stringify({
+            preset: $("prompt-preset").value,
+            custom: $("prompt-custom").value,
+          }),
+        });
+        toast("提示词已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function setJobPrompt() {
+      if (!state.job) return;
+      try {
+        const updated = await api(`/api/jobs/${state.job.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ prompt_preset: $("job-prompt").value }),
+        });
+        state.job = updated;
+        toast($("job-prompt").value ? "本任务已改用该提示词" : "本任务改回全局提示词", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function aiOptimizePrompt() {
+      const draft = $("prompt-custom").value.trim();
+      if (!draft) {
+        toast("先写一版草稿，再让 AI 优化", "warn");
+        return;
+      }
+      $("prompt-ai").disabled = true;
+      try {
+        const data = await api("/api/assist/prompt", {
+          method: "POST",
+          body: JSON.stringify({ preset: $("prompt-preset").value, custom: draft }),
+        });
+        $("prompt-custom").value = data.text;
+        toast("已生成优化稿，确认后点「保存提示词」", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        $("prompt-ai").disabled = false;
+      }
+    }
+
+    async function aiExtractTerms() {
+      if (!state.doc) {
+        toast("先打开一个文档，再抽取术语", "warn");
+        return;
+      }
+      const panel = $("term-ai-results");
+      panel.replaceChildren(el("p", { class: "muted small", text: "模型正在读原文…" }));
+      try {
+        const data = await api("/api/assist/terms", {
+          method: "POST",
+          body: JSON.stringify({ document_id: state.doc.id, limit: 12 }),
+        });
+        if (!data.terms.length) {
+          panel.replaceChildren(el("p", { class: "muted small", text: "没有抽出需要统一的术语。" }));
+          return;
+        }
+        panel.replaceChildren(
+          ...data.terms.map((term) => {
+            const row = el("div", { class: "asset-row" },
+              el("div", {},
+                el("div", { text: `${term.source} → ${term.target}` }),
+                term.reason ? el("div", { class: "muted small", text: term.reason }) : null
+              ),
+              el("button", {
+                type: "button",
+                class: "mini",
+                onclick: () => addSuggestedTerm(term, row),
+              }, "加入词表")
+            );
+            return row;
+          }),
+          el("p", { class: "muted small", text: `由 ${data.model} 建议，逐条确认后才进词表。` })
+        );
+      } catch (error) {
+        panel.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function addSuggestedTerm(term, row) {
+      try {
+        await api("/api/glossary", {
+          method: "PUT",
+          body: JSON.stringify({
+            source_term: term.source,
+            target_term: term.target,
+            note: term.reason || "",
+          }),
+        });
+        row.remove();
+        toast("已加入词表", "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function aiMatchSegment(segment) {
+      $("match-sheet").hidden = false;
+      $("match-source").textContent = segment.source_text.slice(0, 200);
+      $("match-list").replaceChildren(el("p", { class: "muted small", text: "模型正在挑参考译法…" }));
+      try {
+        const data = await api("/api/assist/match", {
+          method: "POST",
+          body: JSON.stringify({ segment_id: segment.id, limit: 5 }),
+        });
+        if (!data.matches.length) {
+          $("match-list").replaceChildren(
+            el("p", { class: "muted small", text: data.message || "没有足够相近的参考。" })
+          );
+          return;
+        }
+        $("match-list").replaceChildren(
+          ...data.matches.map((match) =>
+            el("div", { class: "asset-row" },
+              el("div", {},
+                el("div", { class: "src", text: match.source_text.slice(0, 180) }),
+                el("div", { class: "tgt", text: match.target_text.slice(0, 180) }),
+                match.reason ? el("div", { class: "muted small", text: match.reason }) : null
+              ),
+              el("button", {
+                type: "button",
+                class: "mini",
+                onclick: () => adoptMatch(segment, match),
+              }, "填入译文")
+            )
+          )
+        );
+      } catch (error) {
+        $("match-list").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function adoptMatch(segment, match) {
+      if (!state.doc) return;
+      try {
+        const updated = await api(`/api/segments/${segment.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            target_text: match.target_text,
+            expected_updated_at: segment.updated_at,
+          }),
+        });
+        segment.target_text = updated.target_text;
+        segment.updated_at = updated.updated_at;
+        $("match-sheet").hidden = true;
+        renderSegments();
+        scheduleCount();
+        invalidateCheck();
+        toast("已填入参考译文，记得按实际条款改", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function renameJob(job) {
+      const title = window.prompt("新的任务名", job.title);
+      if (title === null) return;
+      const trimmed = title.trim();
+      if (!trimmed || trimmed === job.title) return;
+      try {
+        await api(`/api/jobs/${job.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ title: trimmed }),
+        });
+        await loadJobs();
+        if (state.job && state.job.id === job.id) await selectJob(job.id);
+        toast("任务已改名", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deleteJob(job) {
+      if (!await confirmDialog(`删除任务「${job.title}」？文件、译文与收款记录都会删掉。`)) return;
+      try {
+        await api(`/api/jobs/${job.id}`, { method: "DELETE" });
+        if (state.job && state.job.id === job.id) {
+          state.job = null;
+          state.doc = null;
+          state.segments = [];
+          $("workspace").hidden = true;
+          $("placeholder").hidden = false;
+        }
+        await loadJobs();
+        toast("任务已删除", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function createJob(event) {
+      event.preventDefault();
+      const title = $("job-title").value.trim();
+      if (!title) return;
+      try {
+        const job = await api("/api/jobs", {
+          method: "POST",
+          body: JSON.stringify({
+            title,
+            client_name: $("job-client").value.trim(),
+            source_lang: $("job-source-lang").value,
+            target_lang: $("job-target-lang").value,
+          }),
+        });
+        $("job-title").value = "";
+        $("job-client").value = "";
+        await loadJobs();
+        await selectJob(job.id);
+        toast("任务已建", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function selectJob(jobId) {
+      state.job = await api(`/api/jobs/${jobId}`);
+      state.doc = null;
+      state.segments = [];
+      state.quotePreview = null;
+      $("quote-sheet").hidden = true;
+      $("check-sheet").hidden = true;
+      renderJobs();
+      $("placeholder").hidden = true;
+      $("workspace").hidden = false;
+      $("doc-name").textContent = state.job.title;
+      $("job-prompt").value = state.job.prompt_preset || "";
+      $("doc-flags").replaceChildren();
+      $("segment-list").replaceChildren();
+      $("counts").textContent = "—";
+      renderDocs();
+      loadClientCard();
+      if (state.job.documents.length) {
+        await openDocument(state.job.documents[0].id);
+      } else {
+        $("segment-list").replaceChildren(el("p", { class: "empty-hint", text: "这个任务还没有文件，把 .docx / .xlsx / .pptx / .pdf 拖进来，或点右上角「导入文件」。" }));
+      }
+    }
+
+    function renderDocs() {
+      const container = $("doc-list");
+      const docs = state.job ? state.job.documents : [];
+      container.hidden = docs.length <= 1;
+      container.replaceChildren(...docs.map((doc) => el("button", {
+        class: "doc" + (state.doc && state.doc.id === doc.id ? " active" : ""),
+        type: "button",
+        onclick: () => openDocument(doc.id),
+      }, el("span", { text: doc.filename }))));
+    }
+
+    async function openDocument(docId) {
+      state.doc = state.job.documents.find((doc) => doc.id === docId) || null;
+      if (!state.doc) return;
+      state.segments = await api(`/api/documents/${docId}/segments`);
+      state.previewLimit = 120;
+      state.checkIssueCount = 0;
+      renderDocs();
+      renderSegments();
+      const flags = JSON.parse(state.doc.flags || "[]");
+      $("doc-flags").replaceChildren(...flags.map((flag) => el("span", { class: "flag", text: flag })));
+      fillDocRule();
+      loadCount();
+    }
+
+    function fillDocRule() {
+      const select = $("doc-rule");
+      select.replaceChildren(
+        el("option", { value: "", text: "跟随全局口径" }),
+        ...state.rules.map((rule) => el("option", { value: rule.id, text: rule.name }))
+      );
+      select.value = (state.doc && state.doc.counting_rule_id) || "";
+    }
+
+    function updateProgress() {
+      const total = state.segments.length;
+      const done = state.segments.filter((segment) => segment.target_text.trim()).length;
+      const percent = total ? Math.round((done / total) * 100) : 0;
+      const bar = document.querySelector(".doc-progress");
+      if (bar) bar.classList.toggle("done", total > 0 && done === total);
+      const fill = $("progress-fill");
+      if (fill) fill.style.width = `${percent}%`;
+      const exportButton = $("export-btn");
+      if (exportButton) exportButton.classList.toggle("ready", total > 0 && done === total);
+      if (
+        total > 0 &&
+        done === total &&
+        state.doc &&
+        state.celebratedDoc !== state.doc.id
+      ) {
+        state.celebratedDoc = state.doc.id;
+        toast(`全部译完：${total} 段都有译文了，导出前建议再过一遍检查`, "ok");
+      }
+      if (state.doc && done < total) state.celebratedDoc = null;
+      renderDensity();
+    }
+
+    function renderDensity() {
+      const box = $("density");
+      const total = state.segments.length;
+      if (!total) {
+        box.hidden = true;
+        return;
+      }
+      const untranslated = state.segments.filter((segment) => !segment.target_text.trim()).length;
+      const unreviewed = state.segments.filter(
+        (segment) => segment.target_text.trim() && !segment.reviewed
+      ).length;
+      const issues = state.checkIssueCount || 0;
+      const items = [
+        el("span", { class: "density-item" },
+          el("i", { class: "density-dot untranslated" }),
+          `未译 ${untranslated}`
+        ),
+        el("span", { class: "density-item" },
+          el("i", { class: "density-dot unreviewed" }),
+          `未审 ${unreviewed}`
+        ),
+      ];
+      if (issues) {
+        items.push(
+          el("span", { class: "density-item" },
+            el("i", { class: "density-dot issues" }),
+            `问题 ${issues}`
+          )
+        );
+      }
+      box.replaceChildren(...items);
+      box.hidden = false;
+    }
+
+    async function markAllReviewed(reviewed) {
+      if (!state.doc) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === "TEXTAREA" || active.isContentEditable)) {
+        const row = active.closest("[data-segment]");
+        const segment = row
+          ? state.segments.find((item) => String(item.id) === row.dataset.segment)
+          : null;
+        const currentText = active.isContentEditable ? active.textContent : active.value;
+        if (segment && currentText !== segment.target_text) {
+          await saveSegment(segment, currentText);
+        }
+        active.blur();
+      }
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/review`, {
+          method: "POST",
+          body: JSON.stringify({ reviewed }),
+        });
+        state.segments = await api(`/api/documents/${state.doc.id}/segments`);
+        renderSegments();
+        toast(
+          reviewed
+            ? `已标记 ${data.reviewed}/${data.total} 段为已审`
+            : `已取消审校标记（剩 ${data.reviewed}/${data.total} 段已审）`,
+          "ok"
+        );
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function focusSegment(delta) {
+      const areas = [...document.querySelectorAll(".merged-target")].filter(
+        (area) => area.offsetParent
+      );
+      if (!areas.length) return;
+      const current = areas.indexOf(document.activeElement);
+      const index = current < 0 ? (delta > 0 ? 0 : areas.length - 1) : current + delta;
+      const next = areas[Math.max(0, Math.min(areas.length - 1, index))];
+      next.focus();
+      next.scrollIntoView({ block: "center" });
+    }
+
+    function renderSegments() {
+      const caps = (state.edition && state.edition.capabilities) || {};
+      const container = $("segment-list");
+      const limit = 800;
+      const visible = state.segments.slice(0, limit);
+      const rows = visible.map((segment) => {
+        const target = el("div", {
+          class: "merged-target",
+          contenteditable: "true",
+          spellcheck: "false",
+          "data-placeholder": "点这里输入译文",
+        });
+        target.textContent = segment.target_text;
+        target.addEventListener("input", () => {
+          segment.target_text = target.textContent;
+          updateProgress();
+        });
+        target.addEventListener("blur", () => saveSegment(segment, target.textContent.trim()));
+        target.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            saveSegment(segment, target.textContent.trim());
+          }
+          if (event.key === "Tab") {
+            event.preventDefault();
+            focusSegment(event.shiftKey ? -1 : 1);
+          }
+        });
+        return el("div", {
+          class: "segment merged" + (segment.note ? " risky" : ""),
+          "data-segment": String(segment.id),
+        },
+          el("div", { class: "index", text: String(segment.seq_index + 1) }),
+          el("div", { class: "source", text: segment.source_text }),
+          el("div", { class: "target-wrap" },
+            el("div", { class: "target-tools" },
+              el("button", {
+                class: "mini" + (segment.reviewed ? " on" : ""),
+                type: "button",
+                title: segment.reviewed ? "标记为未审" : "标记为已审",
+                onclick: () => toggleReview(segment),
+              }, segment.reviewed ? "✓" : "审"),
+              el("button", {
+                class: "mini",
+                type: "button",
+                title: "用模型译这一段",
+                onclick: () => translateSegment(segment, target),
+              }, "AI 译"),
+              caps.ai_assets
+                ? el("button", {
+                    class: "mini",
+                    type: "button",
+                    title: "让模型从老底里挑参考译法",
+                    onclick: () => aiMatchSegment(segment),
+                  }, "老底")
+                : null
+            ),
+            target,
+            segment.note ? el("div", { class: "note", text: segment.note }) : null
+          ),
+        );
+      });
+      if (state.segments.length > limit) {
+        rows.push(el("p", { class: "muted small", text: `只显示前 ${limit} 段，共 ${state.segments.length} 段。` }));
+      }
+      container.replaceChildren(...rows);
+      updateProgress();
+    }
+
+    function syncViewButtons() {
+      document.querySelectorAll("#view-switch button").forEach((button) => {
+        button.classList.toggle("active", button.dataset.view === state.view);
+      });
+    }
+
+    function renderPreview() {
+      const limit = state.previewLimit;
+      const visible = state.segments.slice(0, limit);
+      const pairs = visible.map((segment) =>
+        el("div", { class: "preview-pair", onclick: () => jumpToSegment(segment.id) },
+          el("div", { class: "preview-src", text: segment.source_text }),
+          el("div", {
+            class: "preview-tgt" + (segment.target_text.trim() ? "" : " empty"),
+            text: segment.target_text.trim() || "（未译）",
+          })
+        )
+      );
+      const footer = [];
+      if (state.segments.length > limit) {
+        footer.push(
+          el("div", { class: "preview-more" },
+            el("button", {
+              type: "button",
+              onclick: () => {
+                state.previewLimit = limit + 200;
+                renderPreview();
+              },
+            }, `显示更多（还有 ${state.segments.length - limit} 段）`)
+          )
+        );
+      }
+      $("segment-list").replaceChildren(
+        el("div", { class: "preview-doc" },
+          el("div", { class: "preview-head" },
+            el("div", { class: "preview-title", text: state.doc ? state.doc.filename : "" }),
+            el("div", {
+              class: "muted small",
+              text: `${state.segments.length} 段 · 左边原文、右边译文；点任意一段回到编辑`,
+            })
+          ),
+          el("div", { class: "preview-columns" },
+            el("div", { text: "原文" }),
+            el("div", { text: "译文" })
+          ),
+          ...pairs,
+          ...footer
+        )
+      );
+    }
+
+    function jumpToSegment(segmentId) {
+      state.view = "edit";
+      localStorage.setItem("aura.view", "edit");
+      syncViewButtons();
+      renderSegments();
+      const row = document.querySelector(`[data-segment="${segmentId}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center" });
+      const area = row.querySelector("textarea");
+      if (area) area.focus();
+    }
+
+    async function downloadTemplate(path, filename) {
+      try {
+        const response = await fetch(path, { headers: { "X-Studio-Token": studio.token } });
+        if (!response.ok) throw new Error("下载失败");
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function importTerms(file) {
+      try {
+        const data = await importTermsQuiet(file);
+        toast(`导入 ${data.imported} 条，跳过 ${data.skipped} 条`, "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function importTermsQuiet(file) {
+      const form = new FormData();
+      form.append("file", file);
+      return api("/api/glossary/import", { method: "POST", body: form });
+    }
+
+    async function importTermFolder(files) {      const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
+      if (!accepted.length) {
+        toast("文件夹里没有 .csv / .xlsx 术语表", "warn");
+        return;
+      }
+      let imported = 0;
+      let skipped = 0;
+      for (const file of accepted) {
+        try {
+          const data = await importTermsQuiet(file);
+          imported += data.imported;
+          skipped += data.skipped;
+        } catch (error) {
+          skipped += 1;
+        }
+      }
+      toast(`从 ${accepted.length} 个文件导入 ${imported} 条，跳过 ${skipped} 条`, "ok");
+      await loadTerms();
+    }
+
+    async function toggleReview(segment) {
+      if (!state.doc) return;
+      try {
+        await api(`/api/documents/${state.doc.id}/review`, {
+          method: "POST",
+          body: JSON.stringify({ segment_ids: [segment.id], reviewed: !segment.reviewed }),
+        });
+        segment.reviewed = segment.reviewed ? 0 : 1;
+        renderSegments();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function invalidateCheck() {
+      if (state.checkIssueCount) {
+        state.checkIssueCount = 0;
+        renderDensity();
+      }
+    }
+
+    async function saveSegment(segment, value) {
+      if (value === segment.target_text) return;
+      try {
+        const updated = await api(`/api/segments/${segment.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            target_text: value,
+            expected_updated_at: segment.updated_at,
+          }),
+        });
+        segment.target_text = updated.target_text;
+        segment.updated_at = updated.updated_at;
+        const row = document.querySelector(`[data-segment="${segment.id}"]`);
+        if (row) {
+          row.classList.add("saved");
+          setTimeout(() => row.classList.remove("saved"), 900);
+        }
+        scheduleCount();
+        invalidateCheck();
+        updateProgress();
+      } catch (error) {
+        if (error.status === 409 && error.detail && error.detail.current) {
+          segment.target_text = error.detail.current.target_text;
+          segment.updated_at = error.detail.current.updated_at;
+          renderSegments();
+          toast("这一段已在别处改过，已刷新成最新版本", "warn");
+          return;
+        }
+        toast(error.message, "error");
+      }
+    }
+
+    function scheduleCount() {
+      clearTimeout(state.countTimer);
+      state.countTimer = setTimeout(loadCount, 700);
+    }
+
+    async function loadCount() {
+      if (!state.doc) return;
+      const ruleId = $("rule-select").value;
+      const query = ruleId ? `?rule_id=${encodeURIComponent(ruleId)}` : "";
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/count${query}`);
+        $("counts").textContent = `原文 ${formatValue(data.source.value)} / 译文 ${formatValue(data.target.value)}`;
+        $("counts").title = `${data.rule.name}：${data.rule.formula}`;
+      } catch (error) {
+        $("counts").textContent = "字数暂不可用";
+      }
+    }
+
+    function formatValue(value) {
+      const number = Number(value);
+      return Number.isFinite(number) ? String(number) : String(value);
+    }
+
+    async function buildDeliveryPack() {
+      if (!state.job) return;
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/delivery-pack`, {
+          method: "POST",
+          body: JSON.stringify({ mode: currentExportMode() }),
+        });
+        toast(`交付包已生成：${data.files.length} 个文件`, "ok");
+        await downloadTemplate(`/api/delivery/${encodeURIComponent(data.name)}`, data.name);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function exportDocument(force = false) {
+      if (!state.doc) return;
+      const forced = force === true;
+      const mode = currentExportMode();
+      const button = $("export-btn");
+      button.disabled = true;
+      try {
+        const params = [`mode=${mode}`];
+        if (forced) params.push("force=true");
+        if ($("export-reviewed").checked) params.push("reviewed_only=true");
+        const query = `?${params.join("&")}`;
+        const data = await api(`/api/documents/${state.doc.id}/export${query}`, { method: "POST" });
+        const report = data.report;
+        const parts = [`已导出${mode === "bilingual" ? "对照版" : "译文"}：${data.rel_path}`];
+        if (report.cleared) parts.push(`${report.cleared} 段未译已留空`);
+        if (report.links_removed) parts.push(`${report.links_removed} 段超链接已移除`);
+        if (report.untouched) parts.push(`${report.untouched} 段未动`);
+        toast(parts.join("，"), report.cleared || report.links_removed ? "warn" : "ok");
+      } catch (error) {
+        if (error.status === 409 && error.detail && !forced) {
+          const detail = error.detail;
+          const lines = [];
+          if (detail.message) lines.push(detail.message);
+          else if (mode === "bilingual") {
+            lines.push(`还有 ${detail.untranslated} 段没翻译。对照版会保留这些原文。`);
+          } else {
+            lines.push(`还有 ${detail.untranslated} 段没翻译。导出件只保留译文，这些段落会留空。`);
+          }
+          if (Array.isArray(detail.issues) && detail.issues.length) {
+            lines.push(...detail.issues.slice(0, 6).map((item) => `· ${item.message}`));
+          } else {
+            if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
+            if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，改写后链接会消失。`);
+          }
+          lines.push("仍然导出吗？");
+          if (await confirmDialog(lines.join("\n"))) await exportDocument(true);
+          return;
+        }
+        toast(error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function currentExportMode() {
+      return localStorage.getItem("aura.exportMode") === "bilingual" ? "bilingual" : "translation";
+    }
+
+    function defaultExportMode(mode) {
+      const value = mode === "bilingual" ? "bilingual" : "translation";
+      localStorage.setItem("aura.exportMode", value);
+      updateExportMode();
+    }
+
+    function updateExportMode() {
+      const mode = currentExportMode();
+      const button = $("export-btn");
+      button.title = mode === "bilingual" ? "当前：原文 + 译文对照" : "当前：仅导出译文";
+      document.querySelectorAll("#export-menu [data-export-mode]").forEach((option) => {
+        option.classList.toggle("active", option.dataset.exportMode === mode);
+      });
+    }
+
+    function formFor(file) {
+      const form = new FormData();
+      form.append("file", file);
+      return form;
+    }
+
+    function uploadInto(jobId, file) {
+      return api(`/api/jobs/${jobId}/documents`, { method: "POST", body: formFor(file) });
+    }
+
+    async function uploadFile(file) {
+      if (!state.job) {
+        toast("先选一个任务，或把文件直接拖进来", "warn");
+        return;
+      }
+      try {
+        const data = await uploadInto(state.job.id, file);
+        if (data.duplicate) {
+          toast("这个文件已经在任务里了，直接打开已有文档", "warn");
+          await selectJob(state.job.id);
+          await openDocument(data.document.id);
+          return;
+        }
+        toast(`已导入 ${data.segment_count} 段`, "ok");
+        await loadJobs();
+        await selectJob(state.job.id);
+        await openDocument(data.document.id);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function handleDroppedFiles(fileList) {
+      const all = Array.from(fileList);
+      const files = all.filter((file) => /\.(docx|xlsx|pptx|pdf)$/i.test(file.name));
+      if (!files.length) {
+        toast("只支持 .docx / .xlsx / .pptx / .pdf 文件；文件夹请打开后拖里面的文件", "warn");
+        return;
+      }
+      if (!state.job) {
+        const title = (files[0].name.replace(/\.docx$/i, "") || "未命名任务").slice(0, 200);
+        try {
+          const job = await api("/api/jobs", {
+            method: "POST",
+            body: JSON.stringify({ title, client_name: "" }),
+          });
+          await loadJobs();
+          await selectJob(job.id);
+        } catch (error) {
+          toast(error.message, "error");
+          return;
+        }
+      }
+
+      let imported = 0;
+      let firstDocumentId = null;
+      for (const file of files) {
+        try {
+          const data = await uploadInto(state.job.id, file);
+          imported += 1;
+          firstDocumentId = firstDocumentId || data.document.id;
+        } catch (error) {
+          toast(`${file.name} 导入失败：${error.message}`, "error");
+        }
+      }
+      if (!imported) return;
+
+      try {
+        await loadJobs();
+        await selectJob(state.job.id);
+        if (firstDocumentId) await openDocument(firstDocumentId);
+        const skipped = all.length - files.length;
+        toast(`已导入 ${imported} 个文件${skipped ? `，跳过 ${skipped} 个非 docx` : ""}`, "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function bindDropZone() {
+      const zone = $("drop-zone");
+      const carriesFiles = (event) =>
+        Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+      let depth = 0;
+
+      window.addEventListener("dragenter", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        depth += 1;
+        zone.hidden = false;
+      });
+      window.addEventListener("dragover", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      });
+      window.addEventListener("dragleave", (event) => {
+        if (!carriesFiles(event)) return;
+        depth = Math.max(0, depth - 1);
+        if (depth === 0) zone.hidden = true;
+      });
+      window.addEventListener("drop", (event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        depth = 0;
+        zone.hidden = true;
+        handleDroppedFiles(event.dataTransfer.files);
+      });
+    }
+
+    async function saveExportFont() {
+      const family = $("font-family").value.trim();
+      const raw = $("font-size").value.trim();
+      const size = raw ? Number(raw) : null;
+      try {
+        const saved = await api("/api/settings/export-font", {
+          method: "PUT",
+          body: JSON.stringify({ family, size_pt: size }),
+        });
+        $("font-family").value = saved.family || "";
+        $("font-size").value = saved.size_pt == null ? "" : String(saved.size_pt);
+        toast("导出字体已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function saveRule() {
+      const name = $("rule-name").value.trim();
+      const formula = $("rule-formula").value.trim();
+      if (!name || !formula) {
+        toast("名称和公式都要填", "warn");
+        return;
+      }
+      const id = "custom_" + Date.now().toString(36);
+      try {
+        const rule = await api(`/api/counting-rules/${id}`, {
+          method: "PUT",
+          body: JSON.stringify({ name, formula, description: "自定义", is_default: false }),
+        });
+        await loadSettings();
+        $("rule-select").value = rule.id;
+        localStorage.setItem("aura.rule", rule.id);
+        updateRuleDesc();
+        $("rule-name").value = "";
+        $("rule-formula").value = "";
+        toast("口径已保存", "ok");
+        loadCount();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function loadClientCard() {
+      const node = $("doc-client");
+      if (!state.job || !state.job.client_id) {
+        node.hidden = true;
+        node.textContent = "";
+        return;
+      }
+      try {
+        const client = await api(`/api/clients/${state.job.client_id}`);
+        const total = (client.quoted_total_cents / 100).toFixed(2);
+        const unit = UNIT_NAMES[client.avg_unit_type] || "";
+        const price = client.avg_unit_price_cents
+          ? `常用单价 ¥${(client.avg_unit_price_cents / 100).toFixed(2)}${unit ? "/" + unit : ""}`
+          : "还没报过价";
+        node.textContent = `客户 ${client.name} · ${client.order_count} 单 · 累计报价 ¥${total} · ${price}`;
+        node.hidden = false;
+      } catch (error) {
+        node.hidden = true;
+      }
+    }
+
+    function openQuote() {
+      if (!state.job) return;
+      $("quote-sheet").hidden = false;
+      fillRuleEditor();
+      previewQuote();
+      loadQuoteHistory();
+    }
+
+    async function loadQuoteHistory() {
+      if (!state.job) return;
+      const list = $("quote-history");
+      try {
+        const rows = await api(`/api/jobs/${state.job.id}/quotes`);
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有保存过报价。" }));
+          return;
+        }
+        list.replaceChildren(...rows.map((row) => {
+          const select = el("select", { style: "width:104px;flex:none" });
+          select.append(
+            el("option", { value: "draft", text: "草稿" }),
+            el("option", { value: "sent", text: "已发出" }),
+            el("option", { value: "accepted", text: "已接受" }),
+            el("option", { value: "rejected", text: "已拒绝" })
+          );
+          select.value = row.status || "draft";
+          select.addEventListener("change", async () => {
+            try {
+              await api(`/api/quotes/${row.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: select.value }),
+              });
+              toast("报价状态已更新", "ok");
+            } catch (error) {
+              toast(error.message, "error");
+            }
+          });
+          return el("div", { class: "asset-row" },
+            el("div", {},
+              el("div", { text: `第 ${row.version} 版 · ${row.amount_text}` }),
+              el("div", {
+                class: "muted small",
+                text: `有效期至 ${row.valid_until || "不限"}${row.expired ? " · 已过期" : ""}`,
+              })
+            ),
+            select
+          );
+        }));
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function previewQuote() {
+      if (!state.job) return;
+      const ruleId = $("quote-rule").value;
+      if (!ruleId) return;
+      $("quote-summary").textContent = "计算中…";
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/quote/preview`, {
+          method: "POST",
+          body: JSON.stringify({ rule_id: ruleId, urgency: $("quote-urgency").value }),
+        });
+        state.quotePreview = data;
+        const quote = data.quote;
+        const note = quote.min_charge_applied ? " · 已按起步价" : "";
+        $("quote-summary").replaceChildren(
+          el("strong", { text: data.amount_text }),
+          el("div", {
+            class: "muted small",
+            text: `${quote.count_label} ${Number(quote.units).toLocaleString()} · ${data.rule.name}${note}`,
+          })
+        );
+        $("quote-text").textContent = data.text;
+      } catch (error) {
+        $("quote-summary").textContent = error.message;
+        $("quote-text").textContent = "";
+        state.quotePreview = null;
+      }
+    }
+
+    async function saveQuote() {
+      if (!state.job || !state.quotePreview) return;
+      try {
+        const data = await api(`/api/jobs/${state.job.id}/quotes`, {
+          method: "POST",
+          body: JSON.stringify({
+            rule_id: $("quote-rule").value,
+            urgency: $("quote-urgency").value,
+            valid_days: Number($("quote-valid-days").value) || 0,
+          }),
+        });
+        toast(`已保存第 ${data.version} 版报价 ${data.amount_text}`, "ok");
+        loadClientCard();
+        loadQuoteHistory();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function copyQuote() {
+      const text = $("quote-text").textContent;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("话术已复制", "ok");
+      } catch (error) {
+        toast("浏览器不允许写剪贴板，手动选中复制吧", "warn");
+      }
+    }
+
+    function setEditorText(editor, text) {
+      if (editor && "value" in editor) editor.value = text;
+      else if (editor) editor.textContent = text;
+    }
+
+    async function translateSegment(segment, editor) {
+      if (!segment.source_text.trim()) {
+        toast("这一段没有原文", "warn");
+        return;
+      }
+      editor.setAttribute("contenteditable", "false");
+      try {
+        const data = await api(`/api/segments/${segment.id}/translate`, { method: "POST" });
+        setEditorText(editor, data.text);
+        segment.target_text = data.text;
+        scheduleCount();
+        invalidateCheck();
+        updateProgress();
+        toast(data.cached ? "命中缓存" : "AI 译好了", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        editor.setAttribute("contenteditable", "true");
+      }
+    }
+
+    async function translateMissing() {
+      if (!state.doc) return;
+      const button = $("ai-btn");
+      button.disabled = true;
+      let total = 0;
+      try {
+        for (;;) {
+          const data = await api(`/api/documents/${state.doc.id}/translate`, {
+            method: "POST",
+            body: JSON.stringify({ limit: 10 }),
+          });
+          total += data.translated;
+          if (data.errors.length) {
+            toast(`${data.errors.length} 段失败：${data.errors[0].message}`, "error");
+          }
+          if (data.translated === 0) break;
+          $("ai-status").textContent = `AI 已译 ${total} 段，剩 ${data.remaining} 段`;
+          if (data.remaining === 0) break;
+        }
+        if (total) {
+          await openDocument(state.doc.id);
+          toast(`AI 译了 ${total} 段`, "ok");
+        }
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        button.disabled = false;
+        $("ai-status").textContent = "";
+      }
+    }
+
+    function syncLlmProvider(applyDefaults) {
+      const provider = state.llmProviders.find((item) => item.id === $("llm-provider").value);
+      if (!provider) return;
+      const caps = provider.thinking || null;
+
+      $("llm-model-options").replaceChildren(
+        ...(provider.models || []).map((name) => el("option", { value: name }))
+      );
+
+      $("llm-thinking-field").hidden = !caps;
+      $("llm-effort-field").hidden = !caps;
+      $("llm-thinking").replaceChildren(
+        el("option", { value: "auto", text: "跟随供应商默认" }),
+        el("option", { value: "enabled", text: "开启" }),
+        el("option", {
+          value: "disabled",
+          text: caps && caps.switch ? "关闭" : "关闭（降到最低档）",
+        })
+      );
+      $("llm-effort").replaceChildren(
+        el("option", { value: "", text: "跟随默认" }),
+        ...((caps && caps.levels) || []).map((value) => el("option", { value, text: value }))
+      );
+
+      const wantedThinking = applyDefaults ? "auto" : state.llmPrefs.thinking;
+      const wantedEffort = applyDefaults ? "" : state.llmPrefs.effort;
+      $("llm-thinking").value = ["enabled", "disabled"].includes(wantedThinking)
+        ? wantedThinking
+        : "auto";
+      $("llm-effort").value =
+        caps && (caps.levels || []).includes(wantedEffort) ? wantedEffort : "";
+
+      const notes = [provider.note, caps && caps.note].filter(Boolean);
+      $("llm-provider-note").textContent = notes.join(" ");
+
+      if (applyDefaults) {
+        if (provider.base_url) $("llm-base").value = provider.base_url;
+        if (provider.models && provider.models.length) {
+          $("llm-model").value = provider.models[0];
+        }
+        $("llm-model").placeholder = (provider.models && provider.models[0]) || "";
+      }
+      state.llmPrefs = {
+        thinking: $("llm-thinking").value,
+        effort: $("llm-effort").value,
+      };
+    }
+
+    async function saveLlm() {
+      const payload = {
+        base_url: $("llm-base").value.trim(),
+        model: $("llm-model").value.trim(),
+        provider: $("llm-provider").value,
+        thinking: $("llm-thinking").value,
+        reasoning_effort: $("llm-effort").value,
+        api_key: $("llm-key").value ? $("llm-key").value.trim() : null,
+      };
+      try {
+        const data = await api("/api/settings/llm", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        $("llm-key").value = "";
+        $("llm-key").placeholder = data.has_key
+          ? `已保存 ${data.key_hint}，留空不改`
+          : "粘贴 API Key";
+        $("llm-status").textContent = "已保存";
+        $("llm-summary").textContent = data.has_key
+          ? `已配置 ${data.model}（${data.key_hint}）`
+          : "未配置（缺少 API Key）";
+        toast("模型配置已保存", "ok");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function testLlm() {
+      $("llm-status").textContent = "测试中…";
+      try {
+        const data = await api("/api/settings/llm/test", {
+          method: "POST",
+          body: JSON.stringify({
+            base_url: $("llm-base").value.trim(),
+            model: $("llm-model").value.trim(),
+            provider: $("llm-provider").value,
+            thinking: $("llm-thinking").value,
+            reasoning_effort: $("llm-effort").value,
+            api_key: $("llm-key").value.trim() || null,
+          }),
+        });
+        $("llm-status").textContent = data.message;
+        toast(data.ok ? "连接正常" : data.message, data.ok ? "ok" : "error");
+      } catch (error) {
+        $("llm-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    async function openCheck() {
+      if (!state.doc) return;
+      $("check-sheet").hidden = false;
+      $("check-summary").textContent = "检查中…";
+      $("check-list").replaceChildren();
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/check`);
+        state.checkIssueCount = (data.issues || []).length;
+        renderDensity();
+        renderCheck(data);
+      } catch (error) {
+        $("check-summary").textContent = error.message;
+      }
+    }
+
+    function renderCheck(data) {
+      const summary = data.summary || {};
+      const parts = [];
+      if (summary.untranslated) parts.push(`未译 ${summary.untranslated}`);
+      if (summary.same_as_source) parts.push(`疑漏译 ${summary.same_as_source}`);
+      if (summary.number) parts.push(`数字 ${summary.number}`);
+      if (summary.inconsistent) parts.push(`一致性 ${summary.inconsistent}`);
+      if (summary.glossary) parts.push(`术语 ${summary.glossary}`);
+      if (summary.format) parts.push(`格式 ${summary.format}`);
+      if (summary.document) parts.push(`文档 ${summary.document}`);
+      $("check-summary").textContent = parts.length
+        ? `${parts.join(" · ")}${data.blocking ? ` · ${data.blocking} 项必须先处理` : ""}`
+        : "没查出问题。";
+
+      const list = $("check-list");
+      if (!data.issues.length) {
+        list.replaceChildren(el("p", { class: "muted small", text: "可以直接导出。" }));
+        return;
+      }
+      list.replaceChildren(
+        ...data.issues.map((issue) =>
+          el("button", {
+            class: `issue ${issue.severity}`,
+            type: "button",
+            onclick: () => jumpToIssue(issue),
+          },
+            el("span", { class: "issue-kind", text: ISSUE_LABELS[issue.kind] || issue.kind }),
+            el("span", { class: "issue-text", text: issue.message })
+          )
+        )
+      );
+    }
+
+    function jumpToIssue(issue) {
+      if (!issue.segment_id) return;
+      $("check-sheet").hidden = true;
+      const row = document.querySelector(`[data-segment="${issue.segment_id}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      const area = row.querySelector("textarea");
+      if (area) area.focus({ preventScroll: true });
+      row.classList.add("flash");
+      setTimeout(() => row.classList.remove("flash"), 1400);
+    }
+
+    function tierLabel(tier) {
+      return { TIER1: "句对", TIER2: "疑似配对", TIER3: "单语样本" }[tier] || tier;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const date = new Date(iso);
+      return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("zh-CN", { hour12: false });
+    }
+
+    function openAssets() {
+      $("assets-sheet").hidden = false;
+      loadBatches();
+    }
+
+    function truncationNote(truncated) {
+      if (!truncated) return "";
+      const notes = [];
+      if (truncated.files) notes.push("文件数到上限（400），后面的没扫");
+      if (truncated.pairs) notes.push(`${truncated.pairs} 个文件的句对到上限（300 对）`);
+      if (truncated.text) notes.push(`${truncated.text} 组文本超过 2 万字符被截断`);
+      return notes.length ? `；注意：${notes.join("，")}` : "";
+    }
+
+    async function scanAssets() {
+      const path = $("assets-path").value.trim();
+      if (!path) {
+        toast("先填文件夹路径", "warn");
+        return;
+      }
+      $("assets-status").textContent = "扫描中…";
+      $("assets-preview").replaceChildren();
+      try {
+        const data = await api("/api/assets/scan", {
+          method: "POST",
+          body: JSON.stringify({ path }),
+        });
+        const stats = data.stats;
+        $("assets-status").textContent =
+          `扫到 ${stats.files} 个文件：可直接用 ${stats.tier1} 条句对，疑似配对 ${stats.tier2} 组，单语样本 ${stats.tier3} 份` +
+          truncationNote(stats.truncated);
+        $("assets-preview").replaceChildren(
+          ...data.samples.map((sample) =>
+            el("div", { class: "asset-row" },
+              el("span", { class: "tier", text: tierLabel(sample.tier) }),
+              el("div", { class: "src", text: sample.source }),
+              sample.target ? el("div", { class: "tgt", text: sample.target }) : null
+            )
+          )
+        );
+      } catch (error) {
+        $("assets-status").textContent = error.message;
+      }
+    }
+
+    async function importAssets() {
+      const path = $("assets-path").value.trim();
+      if (!path) {
+        toast("先填文件夹路径", "warn");
+        return;
+      }
+      $("assets-status").textContent = "导入中…";
+      try {
+        const data = await api("/api/assets/import", {
+          method: "POST",
+          body: JSON.stringify({ path }),
+        });
+        $("assets-status").textContent =
+          `导入完成：新增 ${data.inserted} 条，跳过重复 ${data.skipped} 条` +
+          truncationNote(data.stats && data.stats.truncated);
+        toast(`老底 +${data.inserted} 条`, "ok");
+        loadBatches();
+      } catch (error) {
+        $("assets-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    async function loadBatches() {
+      try {
+        const batches = await api("/api/assets/batches");
+        const list = $("assets-batches");
+        if (!batches.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有导入过。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...batches.map((batch) =>
+            el("div", { class: "batch-row" },
+              el("div", {},
+                el("div", { text: batch.root }),
+                el("div", {
+                  class: "muted small",
+                  text: `${batch.asset_count} 条 · ${batch.status === "undone" ? "已撤回" : "已入库"} · ${formatTime(batch.created_at)}`,
+                })
+              ),
+              el("button", { type: "button", onclick: () => undoBatch(batch) }, "撤回")
+            )
+          )
+        );
+      } catch (error) {
+        /* 批次列表失败不打扰 */
+      }
+    }
+
+    async function undoBatch(batch) {
+      try {
+        const data = await api(`/api/assets/batches/${batch.id}`, { method: "DELETE" });
+        toast(`已撤回 ${data.removed} 条`, "ok");
+        loadBatches();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function searchAssets() {
+      const query = $("assets-q").value.trim();
+      if (!query) return;
+      $("assets-results").replaceChildren(el("p", { class: "muted small", text: "查…" }));
+      try {
+        const hits = await api(`/api/assets/search?q=${encodeURIComponent(query)}`);
+        if (!hits.length) {
+          $("assets-results").replaceChildren(el("p", { class: "muted small", text: "没找到。" }));
+          return;
+        }
+        $("assets-results").replaceChildren(
+          ...hits.map((hit) =>
+            el("div", { class: "asset-row" },
+              el("span", { class: "tier", text: tierLabel(hit.tier) }),
+              el("div", { class: "src", text: hit.source_text }),
+              hit.target_text ? el("div", { class: "tgt", text: hit.target_text }) : null,
+              el("div", { class: "row", style: "margin-top:6px;gap:6px" },
+                el("button", {
+                  type: "button",
+                  class: "mini",
+                  onclick: () => markAsset(hit.id, { blacklisted: true }, "已拉黑"),
+                }, "拉黑"),
+                el("button", {
+                  type: "button",
+                  class: "mini",
+                  onclick: () => markAsset(hit.id, { reviewed: true }, "已标为已审"),
+                }, "标为已审")
+              )
+            )
+          )
+        );
+      } catch (error) {
+        $("assets-results").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function markAsset(assetId, patch, label) {
+      try {
+        await api(`/api/assets/${assetId}/mark`, {
+          method: "POST",
+          body: JSON.stringify(patch),
+        });
+        toast(label, "ok");
+        await searchAssets();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function money(cents, currency = "CNY") {
+      const symbol = currency === "CNY" ? "¥" : currency + " ";
+      return (
+        symbol +
+        (cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      );
+    }
+
+    function openLedger(jobId = null) {
+      state.ledgerJobId = jobId || null;
+      $("ledger-sheet").hidden = false;
+      if (jobId) loadJobLedger(jobId);
+      else loadReceivables();
+    }
+
+    async function loadReceivables() {
+      $("ledger-title").textContent = "账本";
+      $("ledger-back").hidden = true;
+      const body = $("ledger-body");
+      body.replaceChildren(el("p", { class: "muted small", text: "加载中…" }));
+      try {
+        const rows = await api("/api/receivables");
+        if (!rows.length) {
+          body.replaceChildren(el("p", { class: "muted small", text: "没有未收齐的款。" }));
+          return;
+        }
+        body.replaceChildren(
+          el("div", { class: "ledger-head" },
+            el("span", { text: "任务" }),
+            el("span", { text: "应收" }),
+            el("span", { text: "未收" }),
+            el("span", { text: "到期" })
+          ),
+          ...rows.map((row) =>
+            el("button", {
+              class: "ledger-row" + (row.overdue_days ? " overdue" : ""),
+              type: "button",
+              onclick: () => openLedger(row.job_id),
+            },
+              el("span", {},
+                el("div", { text: row.title }),
+                el("div", { class: "muted small", text: row.client_name || "未填客户" })
+              ),
+              el("span", { text: money(row.total_cny_cents) }),
+              el("span", { text: money(row.outstanding_cny_cents) }),
+              el("span", {
+                text: row.overdue_days ? `逾期 ${row.overdue_days} 天` : (row.due_date || "—"),
+              })
+            )
+          )
+        );
+      } catch (error) {
+        body.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function loadJobLedger(jobId) {
+      $("ledger-back").hidden = false;
+      try {
+        const data = await api(`/api/jobs/${jobId}/ledger`);
+        $("ledger-title").textContent = data.job.title;
+        renderJobLedger(data);
+      } catch (error) {
+        $("ledger-body").replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    function renderJobLedger(data) {
+      const job = data.job;
+      const body = $("ledger-body");
+      const summary = el("div", { class: "ledger-summary" },
+        el("div", {}, el("div", { class: "muted small", text: "应收" }), el("strong", { text: money(data.total_cny_cents) })),
+        el("div", {}, el("div", { class: "muted small", text: "已收" }), el("strong", { text: money(data.received_cny_cents) })),
+        el("div", {}, el("div", { class: "muted small", text: "未收" }), el("strong", { text: money(data.outstanding_cny_cents) }))
+      );
+      const due = el("p", {
+        class: "muted small",
+        text: job.due_date
+          ? `到期 ${job.due_date}${data.overdue_days ? ` · 已逾期 ${data.overdue_days} 天` : ""}`
+          : "还没标记交稿",
+      });
+
+      const nodes = [summary, due];
+      nodes.push(el("p", { class: "muted small", text: `状态：${job.status_label || job.status}` }));
+
+      const actions = el("div", { class: "ledger-actions" });
+      if (job.status === "DELIVERED_UNPAID") {
+        actions.append(
+          el("button", { type: "button", onclick: () => jobAction(job.id, "rework", "返修") }, "返修"),
+          el("button", { type: "button", onclick: () => jobAction(job.id, "write-off", "核销坏账") }, "核销坏账"),
+          el("button", { type: "button", onclick: () => jobAction(job.id, "cancel", "取消") }, "取消")
+        );
+      } else if (["NEW_INQUIRY", "IN_PROGRESS", "READY_TO_DELIVER"].includes(job.status)) {
+        actions.append(
+          el("button", { type: "button", onclick: () => jobAction(job.id, "cancel", "取消") }, "取消任务")
+        );
+      }
+      if (actions.childElementCount) nodes.push(actions);
+      const delivered = ["DELIVERED_UNPAID", "SETTLED"].includes(job.status);
+      if (!delivered) {
+        const days = el("input", { type: "number", min: "0", max: "365", value: "30", style: "width:80px" });
+        const total = el("input", { type: "number", min: "0", step: "0.01", placeholder: "应收金额，留空用最新报价", style: "width:220px" });
+        nodes.push(
+          el("div", { class: "ledger-actions" },
+            el("span", { class: "muted small", text: "账期" }),
+            days,
+            el("span", { class: "muted small", text: "天" }),
+            total,
+            el("button", {
+              type: "button",
+              class: "primary",
+              onclick: () => deliverJob(job.id, days.value, total.value),
+            }, "设为已交稿")
+          )
+        );
+      }
+
+      nodes.push(el("h3", { class: "sheet-sub", text: "收款记录" }));
+      if (!data.payments.length) {
+        nodes.push(el("p", { class: "muted small", text: "还没有收款。" }));
+      } else {
+        nodes.push(
+          ...data.payments.map((payment) =>
+            el("div", { class: "payment-row" + (payment.voided ? " voided" : "") },
+              el("span", { text: payment.received_at }),
+              el("span", {
+                text: (payment.kind === "refund" ? "退款 " : "") + money(payment.amount_cents, payment.currency),
+              }),
+              el("span", { class: "muted small", text: payment.voided ? "已作废" : (payment.method || "—") }),
+              payment.voided
+                ? null
+                : el("button", { type: "button", class: "mini", onclick: () => voidPayment(payment.id, job.id) }, "作废")
+            )
+          )
+        );
+      }
+
+      const amount = el("input", { type: "number", min: "0.01", step: "0.01", placeholder: "金额", style: "width:110px" });
+      const currency = el("input", { value: job.currency || "CNY", maxlength: "3", style: "width:70px" });
+      const fx = el("input", { type: "number", min: "0.0001", step: "0.0001", value: "1", style: "width:100px", title: "到人民币的汇率" });
+      const method = el("select");
+      method.replaceChildren(...data.methods.map((name) => el("option", { value: name, text: name })));
+      nodes.push(
+        el("div", { class: "ledger-add" },
+          el("span", { class: "muted small", text: "记一笔" }),
+          amount, currency, fx, method,
+          el("button", {
+            type: "button",
+            class: "primary",
+            onclick: () => addPayment(job.id, amount.value, currency.value, fx.value, method.value),
+          }, "记收款"),
+          el("button", {
+            type: "button",
+            onclick: () => addRefund(job.id, currency.value, fx.value, method.value),
+          }, "记退款")
+        )
+      );
+      body.replaceChildren(...nodes);
+    }
+
+    async function jobAction(jobId, action, label) {
+      if (!await confirmDialog(`确定要${label}吗？`)) return;
+      try {
+        await api(`/api/jobs/${jobId}/${action}`, {
+          method: "POST",
+          body: JSON.stringify({ note: "" }),
+        });
+        toast(`已${label}`, "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deliverJob(jobId, days, totalYuan) {
+      const payload = { due_days: Number(days) || 0 };
+      if (totalYuan) payload.final_total_cents = Math.round(Number(totalYuan) * 100);
+      try {
+        await api(`/api/jobs/${jobId}/deliver`, { method: "POST", body: JSON.stringify(payload) });
+        toast("已标记交稿", "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function addPayment(jobId, amountYuan, currency, fx, method) {
+      const cents = Math.round(Number(amountYuan) * 100);
+      if (!cents || cents <= 0) {
+        toast("金额要大于 0", "warn");
+        return;
+      }
+      try {
+        await api(`/api/jobs/${jobId}/payments`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount_cents: cents,
+            currency: (currency || "CNY").toUpperCase(),
+            fx_rate_to_cny: Number(fx) || 1,
+            method,
+          }),
+        });
+        toast("已记收款", "ok");
+        await loadJobLedger(jobId);
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function voidPayment(paymentId, jobId) {
+      if (!await confirmDialog("作废这笔收款？记录保留，但不再计入已收。")) return;
+      try {
+        await api(`/api/payments/${paymentId}/void`, {
+          method: "POST",
+          body: JSON.stringify({ reason: "" }),
+        });
+        toast("已作废", "ok");
+        await loadJobLedger(jobId);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function addRefund(jobId, currency, fx, method) {
+      const input = window.prompt("退款金额（填正数，会记为负数）");
+      if (!input) return;
+      const cents = Math.round(Number(input) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) {
+        toast("金额不对", "warn");
+        return;
+      }
+      try {
+        await api(`/api/jobs/${jobId}/payments`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount_cents: -cents,
+            currency,
+            fx_rate_to_cny: Number(fx) || 1,
+            method,
+            note: "退款",
+          }),
+        });
+        toast("已记退款", "ok");
+        await loadJobLedger(jobId);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function openGlossary() {
+      $("glossary-sheet").hidden = false;
+      await loadTerms();
+    }
+
+    async function loadTerms() {
+      const list = $("term-list");
+      try {
+        const terms = await api("/api/glossary");
+        if (!terms.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有术语。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...terms.map((term) =>
+            el("div", { class: "term-row" },
+              el("span", { text: `${term.source_term} → ${term.target_term}` }),
+              el("button", { type: "button", class: "mini", onclick: () => deleteTerm(term) }, "删除")
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function saveTerm() {
+      const source = $("term-source").value.trim();
+      const target = $("term-target").value.trim();
+      if (!source || !target) {
+        toast("原文和译法都要填", "warn");
+        return;
+      }
+      try {
+        await api("/api/glossary", {
+          method: "PUT",
+          body: JSON.stringify({ source_term: source, target_term: target }),
+        });
+        $("term-source").value = "";
+        $("term-target").value = "";
+        toast("术语已保存", "ok");
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function deleteTerm(term) {
+      try {
+        await api(`/api/glossary/${term.id}`, { method: "DELETE" });
+        await loadTerms();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function openReplace() {
+      if (!state.doc) return;
+      $("replace-sheet").hidden = false;
+      $("replace-status").textContent = "";
+      $("replace-list").replaceChildren();
+    }
+
+    async function runReplace(dryRun) {
+      if (!state.doc) return;
+      const find = $("replace-find").value;
+      if (!find) {
+        toast("先填查找内容", "warn");
+        return;
+      }
+      try {
+        const data = await api(`/api/documents/${state.doc.id}/replace`, {
+          method: "POST",
+          body: JSON.stringify({
+            find,
+            replace: $("replace-with").value,
+            case_sensitive: $("replace-case").checked,
+            dry_run: dryRun,
+          }),
+        });
+        if (dryRun) {
+          $("replace-status").textContent = `命中 ${data.count} 处，涉及 ${data.segments} 段`;
+          $("replace-list").replaceChildren(
+            ...data.matches.map((match) =>
+              el("div", { class: "asset-row" },
+                el("div", { class: "tgt", text: match.before.slice(0, 90) }),
+                el("div", { class: "src", text: match.after.slice(0, 90) })
+              )
+            )
+          );
+        } else {
+          $("replace-status").textContent = `已替换 ${data.count} 处，涉及 ${data.segments} 段`;
+          $("replace-list").replaceChildren();
+          toast(`替换了 ${data.segments} 段`, "ok");
+          await openDocument(state.doc.id);
+          await loadCount();
+        }
+      } catch (error) {
+        $("replace-status").textContent = error.message;
+      }
+    }
+
+    function fillRuleEditor() {
+      const rule = state.pricingRules.find((item) => item.id === $("quote-rule").value);
+      if (!rule) return;
+      $("prule-name").value = rule.name || "";
+      $("prule-price").value = (rule.unit_price_cents / 100).toFixed(2);
+      $("prule-min").value = (rule.min_charge_cents / 100).toFixed(2);
+      $("prule-unit").value = rule.unit_type || "per_1k_words";
+      $("prule-currency").value = rule.currency || "CNY";
+      $("prule-days").value = rule.payment_days ?? 30;
+      $("prule-24h").value = rule.urgent_24h_multiplier ?? 1.5;
+      $("prule-48h").value = rule.urgent_48h_multiplier ?? 1.3;
+      $("prule-format").value = rule.format_surcharge_rate ?? 0;
+    }
+
+    async function savePricingRule() {
+      const rule = state.pricingRules.find((item) => item.id === $("quote-rule").value);
+      if (!rule) return;
+      const payload = {
+        name: $("prule-name").value.trim() || rule.name,
+        currency: ($("prule-currency").value || "CNY").toUpperCase(),
+        unit_type: $("prule-unit").value,
+        unit_price_cents: Math.round(Number($("prule-price").value) * 100) || 0,
+        min_charge_cents: Math.round(Number($("prule-min").value) * 100) || 0,
+        payment_days: Number($("prule-days").value) || 0,
+        urgent_24h_multiplier: Number($("prule-24h").value) || 1.5,
+        urgent_48h_multiplier: Number($("prule-48h").value) || 1.3,
+        format_surcharge_rate: Number($("prule-format").value) || 0,
+        is_default: Boolean(rule.is_default),
+      };
+      try {
+        await api(`/api/pricing-rules/${rule.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast("规则已保存", "ok");
+        await loadSettings();
+        fillRuleEditor();
+        previewQuote();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function openClients() {
+      $("clients-sheet").hidden = false;
+      await loadClients();
+    }
+
+    async function loadClients() {
+      const list = $("clients-list");
+      try {
+        const rows = await api("/api/clients");
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有客户。" }));
+        } else {
+          list.replaceChildren(...rows.map((client) => clientRow(client)));
+        }
+        const options = rows.map((client) => el("option", { value: client.id, text: client.name }));
+        $("merge-source").replaceChildren(...options.map((node) => node.cloneNode(true)));
+        $("merge-target").replaceChildren(...options.map((node) => node.cloneNode(true)));
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    function clientRow(client) {
+      const name = el("input", { value: client.name, maxlength: "120" });
+      const industry = el("input", {
+        value: client.industry || "",
+        maxlength: "60",
+        placeholder: "行业，如：法律 / 制造 / 电商",
+      });
+      const email = el("input", { value: client.email || "", maxlength: "200", placeholder: "邮箱" });
+      const notes = el("input", { value: client.notes || "", maxlength: "500", placeholder: "备注" });
+      const save = el("button", {
+        type: "button",
+        onclick: async () => {
+          try {
+            await api(`/api/clients/${client.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                name: name.value.trim(),
+                email: email.value.trim(),
+                notes: notes.value.trim(),
+                industry: industry.value.trim(),
+              }),
+            });
+            toast("客户已保存", "ok");
+            await loadClients();
+            await loadJobs();
+          } catch (error) {
+            toast(error.message, "error");
+          }
+        },
+      }, "保存");
+      return el("div", { class: "client-row" },
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("strong", { text: client.name }),
+          el("span", {
+            class: "muted small",
+            text: [
+              client.industry || "未填行业",
+              `${client.order_count} 单`,
+              client.last_job_at ? `最近 ${formatTime(client.last_job_at)}` : "",
+            ].filter(Boolean).join(" · "),
+          })
+        ),
+        name,
+        industry,
+        email,
+        notes,
+        save
+      );
+    }
+
+    async function mergeClients() {
+      const source = $("merge-source").value;
+      const target = $("merge-target").value;
+      if (!source || !target || source === target) {
+        toast("选两个不同的客户", "warn");
+        return;
+      }
+      if (!await confirmDialog("合并后源客户会被删除，任务与报价规则转到目标客户名下。继续？")) return;
+      try {
+        await api("/api/clients/merge", {
+          method: "POST",
+          body: JSON.stringify({ source_id: source, target_id: target }),
+        });
+        toast("客户已合并", "ok");
+        await loadClients();
+        await loadJobs();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    function openSystem() {
+      $("system-sheet").hidden = false;
+      loadHealth();
+      loadBackups();
+    }
+
+    async function loadHealth() {
+      const list = $("health-list");
+      list.replaceChildren(el("p", { class: "muted small", text: "检查中…" }));
+      try {
+        const data = await api("/api/system/health");
+        list.replaceChildren(
+          ...data.checks.map((check) =>
+            el("div", { class: "health-row" + (check.ok ? "" : " bad") },
+              el("span", { text: check.ok ? "✓" : "✕" }),
+              el("span", { text: check.name }),
+              el("span", { class: "muted small", text: check.detail })
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function loadBackups() {
+      const list = $("backup-list");
+      try {
+        const rows = await api("/api/system/backups");
+        if (!rows.length) {
+          list.replaceChildren(el("p", { class: "muted small", text: "还没有备份。" }));
+          return;
+        }
+        list.replaceChildren(
+          ...rows.map((row) =>
+            el("div", { class: "batch-row" },
+              el("div", {},
+                el("div", { text: row.name }),
+                el("div", {
+                  class: "muted small",
+                  text: `${(row.bytes / 1024 / 1024).toFixed(1)} MB · ${formatTime(row.created_at)}`,
+                })
+              ),
+              el("div", { class: "row", style: "flex:none;gap:6px" },
+                el("button", { type: "button", onclick: () => verifyBackup(row.name) }, "验证"),
+                el("button", { type: "button", onclick: () => restoreBackup(row.name) }, "恢复")
+              )
+            )
+          )
+        );
+      } catch (error) {
+        list.replaceChildren(el("p", { class: "muted small", text: error.message }));
+      }
+    }
+
+    async function runBackup() {
+      $("backup-status").textContent = "备份中…";
+      try {
+        const data = await api("/api/system/backup", { method: "POST" });
+        $("backup-status").textContent = `已生成 ${data.name}（${(data.bytes / 1024 / 1024).toFixed(1)} MB）`;
+        toast("备份完成", "ok");
+        await loadBackups();
+      } catch (error) {
+        $("backup-status").textContent = error.message;
+      }
+    }
+
+    async function restoreBackup(name) {
+      if (!await confirmDialog(`把 ${name} 恢复到新目录？不会覆盖当前数据。`)) return;
+      try {
+        const data = await api("/api/system/restore", {
+          method: "POST",
+          body: JSON.stringify({ name }),
+        });
+        $("backup-status").textContent = `已恢复到 ${data.path}（${data.files} 个文件）。${data.hint}`;
+        toast("已恢复到新目录", "ok");
+      } catch (error) {
+        $("backup-status").textContent = error.message;
+        toast(error.message, "error");
+      }
+    }
+
+    async function verifyBackup(name) {
+      try {
+        const data = await api(
+          `/api/system/backups/${encodeURIComponent(name)}/verify`,
+          { method: "POST" }
+        );
+        toast(
+          data.ok ? "备份完好" : `备份有问题：${data.problems.join("；")}`,
+          data.ok ? "ok" : "error"
+        );
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+
+    async function init() {
+      bindTheme();
+      bindDropZone();
+      $("job-form").addEventListener("submit", createJob);
+      $("upload-btn").addEventListener("click", () => $("file-input").click());
+      $("file-input").addEventListener("change", (event) => {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (file) uploadFile(file);
+      });
+      $("export-btn").addEventListener("click", () => exportDocument());
+      $("export-mode-btn").addEventListener("click", (event) => {
+        event.stopPropagation();
+        $("export-menu").hidden = !$("export-menu").hidden;
+      });
+      $("export-menu").addEventListener("click", (event) => {
+        const option = event.target.closest("[data-export-mode]");
+        if (!option) return;
+        defaultExportMode(option.dataset.exportMode);
+        $("export-menu").hidden = true;
+        exportDocument();
+      });
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest("#export-split")) $("export-menu").hidden = true;
+      });
+      updateExportMode();
+      $("quote-btn").addEventListener("click", () => openQuote());
+      $("quote-close").addEventListener("click", () => {
+        $("quote-sheet").hidden = true;
+      });
+      $("quote-rule").addEventListener("change", () => {
+        fillRuleEditor();
+        previewQuote();
+      });
+      $("quote-urgency").addEventListener("change", () => previewQuote());
+      $("quote-save").addEventListener("click", () => saveQuote());
+      $("quote-copy").addEventListener("click", () => copyQuote());
+      $("ai-btn").addEventListener("click", () => translateMissing());
+      $("check-btn").addEventListener("click", () => openCheck());
+      $("check-close").addEventListener("click", () => {
+        $("check-sheet").hidden = true;
+      });
+      $("llm-save").addEventListener("click", () => saveLlm());
+      $("llm-test").addEventListener("click", () => testLlm());
+      $("llm-provider").addEventListener("change", () => syncLlmProvider(true));
+      $("translate-context").addEventListener("change", async () => {
+        try {
+          await api("/api/settings/translate", {
+            method: "PUT",
+            body: JSON.stringify({ context: Number($("translate-context").value) }),
+          });
+          toast("上下文段数已保存", "ok");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
+      $("assets-btn").addEventListener("click", () => openAssets());
+      $("assets-close").addEventListener("click", () => {
+        $("assets-sheet").hidden = true;
+      });
+      $("assets-scan").addEventListener("click", () => scanAssets());
+      $("assets-import").addEventListener("click", () => importAssets());
+      $("assets-search").addEventListener("click", () => searchAssets());
+      $("assets-q").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") searchAssets();
+      });
+      $("ledger-btn").addEventListener("click", () => openLedger());
+      $("payment-btn").addEventListener("click", () => openLedger(state.job ? state.job.id : null));
+      $("ledger-close").addEventListener("click", () => {
+        $("ledger-sheet").hidden = true;
+      });
+      $("ledger-back").addEventListener("click", () => openLedger());
+      $("mail-provider").addEventListener("change", () => {
+        applyMailPreset($("mail-provider").value);
+        syncMailRegister(false);
+      });
+      $("edition-badge").addEventListener("click", () => toggleEdition());
+      $("mail-register-state").addEventListener("click", () => {
+        $("register-dialog").showModal();
+      });
+      $("register-close").addEventListener("click", () => $("register-dialog").close());
+      $("register-login").addEventListener("click", () => startOAuth());
+      $("mail-save").addEventListener("click", () => saveMail());
+      $("mail-test").addEventListener("click", () => testMail());
+      $("mail-sync").addEventListener("click", () => syncMail());
+      $("reply-btn").addEventListener("click", () => openReply());
+      $("reply-close").addEventListener("click", () => {
+        $("reply-sheet").hidden = true;
+      });
+      $("reply-send").addEventListener("click", () => sendReply());
+      $("glossary-btn").addEventListener("click", () => openGlossary());
+      $("glossary-close").addEventListener("click", () => {
+        $("glossary-sheet").hidden = true;
+      });
+      $("term-save").addEventListener("click", () => saveTerm());
+      $("term-template").addEventListener("click", () =>
+        downloadTemplate("/api/templates/glossary.csv", "glossary-template.csv")
+      );
+      $("assets-template").addEventListener("click", () =>
+        downloadTemplate("/api/templates/assets.xlsx", "asset-template.xlsx")
+      );
+      $("term-import-btn").addEventListener("click", () => $("term-import-file").click());
+      $("term-import-dir-btn").addEventListener("click", () => $("term-dir-input").click());
+      $("term-dir-input").addEventListener("change", (event) => {
+        const files = Array.from(event.target.files || []);
+        if (files.length) importTermFolder(files);
+        event.target.value = "";
+      });
+      $("term-import-file").addEventListener("change", (event) => {
+        const file = event.target.files[0];
+        if (file) importTerms(file);
+        event.target.value = "";
+      });
+      $("quote-pdf").addEventListener("click", () => {
+        if (!state.job) return;
+        downloadTemplate(`/api/jobs/${state.job.id}/quote-pdf`, "报价单.pdf");
+      });
+      $("delivery-btn").addEventListener("click", () => buildDeliveryPack());
+      $("ledger-export").addEventListener("click", () =>
+        downloadTemplate("/api/ledger/export.csv", "ledger.csv")
+      );
+      $("review-all-btn").addEventListener("click", () => markAllReviewed(true));
+      $("review-none-btn").addEventListener("click", () => markAllReviewed(false));
+      $("settings-btn").addEventListener("click", () => $("settings-dialog").showModal());
+      $("settings-close").addEventListener("click", () => $("settings-dialog").close());
+      $("mail-btn").addEventListener("click", () => openMailSheet());
+      $("activity-btn").addEventListener("click", () => openActivitySheet());
+      $("license-btn").addEventListener("click", () => openLicenseSheet());
+      $("license-close").addEventListener("click", () => {
+        $("license-sheet").hidden = true;
+      });
+      $("license-activate").addEventListener("click", () => activateLicense());
+      $("license-deactivate").addEventListener("click", () => deactivateLicense());
+      $("license-auto").addEventListener("change", () => toggleAutoRenew());
+      $("license-file").addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (file) $("license-token").value = await file.text();
+      });
+      $("activity-close").addEventListener("click", () => {
+        $("activity-sheet").hidden = true;
+      });
+      $("mail-close").addEventListener("click", () => {
+        $("mail-sheet").hidden = true;
+      });
+      $("mail-clear-read").addEventListener("click", () => clearReadMail());
+      $("ledger-new").addEventListener("click", () => {
+        $("ledger-sheet").hidden = true;
+        $("job-title").focus();
+      });
+      const glossarySheet = $("glossary-sheet");
+      glossarySheet.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        glossarySheet.classList.add("dragging");
+      });
+      glossarySheet.addEventListener("dragleave", () => glossarySheet.classList.remove("dragging"));
+      glossarySheet.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        glossarySheet.classList.remove("dragging");
+        const files = await filesFromDataTransfer(event.dataTransfer);
+        const accepted = files.filter((file) => /\.(csv|xlsx)$/i.test(file.name));
+        if (accepted.length) importTermFolder(accepted);
+        else toast("拖入 .csv / .xlsx 术语表，文件夹也可以", "warn");
+      });
+      const assetsSheet = $("assets-sheet");
+      assetsSheet.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        assetsSheet.classList.add("dragging");
+      });
+      assetsSheet.addEventListener("dragleave", () => assetsSheet.classList.remove("dragging"));
+      assetsSheet.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        assetsSheet.classList.remove("dragging");
+        const files = await filesFromDataTransfer(event.dataTransfer);
+        if (!files.length) {
+          toast("拖入 docx / csv / xlsx / tmx / txt / md 文件或文件夹", "warn");
+          return;
+        }
+        const form = new FormData();
+        files.forEach((file) => form.append("files", file, file.name));
+        try {
+          const data = await api("/api/assets/upload", { method: "POST", body: form });
+          toast(`老底 +${data.inserted} 条，跳过重复 ${data.skipped} 条`, "ok");
+          await loadBatches();
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
+      const openShortcuts = () => $("shortcuts-dialog").showModal();
+      $("shortcuts-btn").addEventListener("click", openShortcuts);
+      $("shortcuts-menu-btn").addEventListener("click", openShortcuts);
+      $("shortcuts-close").addEventListener("click", () => $("shortcuts-dialog").close());
+      document.addEventListener("keydown", (event) => {
+        const target = event.target;
+        const typing =
+          target &&
+          (target.tagName === "TEXTAREA" ||
+            target.tagName === "INPUT" ||
+            target.isContentEditable);
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          if (target && (target.tagName === "TEXTAREA" || target.isContentEditable)) {
+            event.preventDefault();
+            target.blur();
+          }
+          return;
+        }
+        if (typing) {
+          if (!(event.ctrlKey || event.metaKey)) return;
+          const key = event.key.toLowerCase();
+          if (key === "j") {
+            event.preventDefault();
+            focusSegment(1);
+          } else if (key === "k") {
+            event.preventDefault();
+            focusSegment(-1);
+          }
+          return;
+        }
+        if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === "j" || event.key === "J") {
+          event.preventDefault();
+          focusSegment(1);
+        } else if (event.key === "k" || event.key === "K") {
+          event.preventDefault();
+          focusSegment(-1);
+        } else if (event.key === "v" || event.key === "V") {
+          event.preventDefault();
+          state.view = state.view === "preview" ? "edit" : "preview";
+          localStorage.setItem("aura.view", state.view);
+          syncViewButtons();
+          renderSegments();
+        }
+      });
+      $("view-switch").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-view]");
+        if (!button) return;
+        state.view = button.dataset.view;
+        localStorage.setItem("aura.view", state.view);
+        syncViewButtons();
+        renderSegments();
+      });
+      $("replace-btn").addEventListener("click", () => openReplace());
+      $("replace-close").addEventListener("click", () => {
+        $("replace-sheet").hidden = true;
+      });
+      $("replace-preview").addEventListener("click", () => runReplace(true));
+      $("replace-apply").addEventListener("click", () => runReplace(false));
+      $("prule-save").addEventListener("click", () => savePricingRule());
+      $("system-btn").addEventListener("click", () => openSystem());
+      $("clients-btn").addEventListener("click", () => openClients());
+      $("clients-close").addEventListener("click", () => {
+        $("clients-sheet").hidden = true;
+      });
+      $("merge-btn").addEventListener("click", () => mergeClients());
+      let searchTimer = null;
+      $("job-search").addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => loadJobs(), 250);
+      });
+      $("job-status-filter").addEventListener("change", () => loadJobs());
+      $("prompt-preset").addEventListener("change", () => updatePromptDesc());
+      $("prompt-save").addEventListener("click", () => savePrompt());
+      $("prompt-ai").addEventListener("click", () => aiOptimizePrompt());
+      $("term-ai").addEventListener("click", () => aiExtractTerms());
+      $("match-close").addEventListener("click", () => {
+        $("match-sheet").hidden = true;
+      });
+      $("job-prompt").addEventListener("change", () => setJobPrompt());
+      document.addEventListener("click", (event) => {
+        for (const menu of document.querySelectorAll("details.menu[open]")) {
+          if (!menu.contains(event.target)) menu.open = false;
+        }
+      });
+      document.querySelectorAll(".menu-panel button").forEach((button) => {
+        button.addEventListener("click", () => {
+          const menu = button.closest("details.menu");
+          if (menu) menu.open = false;
+        });
+      });
+      $("doc-rule").addEventListener("change", async () => {
+        if (!state.doc) return;
+        try {
+          const updated = await api(`/api/documents/${state.doc.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ counting_rule_id: $("doc-rule").value }),
+          });
+          state.doc = updated;
+          await loadCount();
+          toast("本文档口径已更新", "ok");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      });
+      $("system-close").addEventListener("click", () => {
+        $("system-sheet").hidden = true;
+      });
+      $("backup-btn").addEventListener("click", () => runBackup());
+      $("backup-refresh").addEventListener("click", () => loadBackups());
+      $("font-family").addEventListener("change", saveExportFont);
+      $("font-size").addEventListener("change", saveExportFont);
+      $("rule-save").addEventListener("click", saveRule);
+      $("rule-select").addEventListener("change", () => {
+        localStorage.setItem("aura.rule", $("rule-select").value);
+        updateRuleDesc();
+        loadCount();
+      });
+      fillLanguageSelects();
+      syncViewButtons();
+      await loadSettings();
+      await loadJobs();
+      await loadLicense(true);
+    }
+
+    init().catch((error) => toast(error.message, "error"));
+  </script>
+</body>
+</html>
