@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Aura Margin · 拟物原型</title>
+<style>
+  :root {
+    --desk: #1f3329;
+    --desk-2: #16261e;
+    --leather: #3a2a1d;
+    --leather-2: #24180f;
+    --paper: #f5edda;
+    --paper-2: #ece2cc;
+    --paper-3: #e3d7bd;
+    --ink: #2b2720;
+    --ink-soft: #6a6253;
+    --line: #c7b99d;
+    --brass: #c8a25e;
+    --brass-2: #8f6a35;
+    --red: #963a2e;
+    --green: #3f5a48;
+    --serif: Georgia, "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+    --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: "Courier New", "Cascadia Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0d1411; }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .screen {
+    width: 1440px; height: 900px; position: relative; overflow: hidden; padding: 22px;
+    background:
+      radial-gradient(900px 500px at 30% 0%, rgba(255, 255, 255, .07), transparent 60%),
+      repeating-linear-gradient(94deg, rgba(255, 255, 255, .018) 0 2px, transparent 2px 7px),
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, .05) 0 1px, transparent 1px 4px),
+      radial-gradient(1200px 700px at 50% 30%, #274234, var(--desk) 55%, var(--desk-2));
+    box-shadow: inset 0 0 160px rgba(0, 0, 0, .65);
+  }
+  .screen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(1100px 640px at 50% 20%, transparent 50%, rgba(0, 0, 0, .55));
+  }
+
+  .window {
+    position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column;
+    border-radius: 10px; overflow: hidden;
+    border: 1px solid #1a1108;
+    box-shadow:
+      0 0 0 6px #3b2a1b,
+      0 0 0 8px #1e140c,
+      0 42px 90px rgba(0, 0, 0, .7),
+      inset 0 1px 0 rgba(255, 255, 255, .35);
+    background: var(--leather);
+  }
+
+  /* ------------------------------------------------------------------ top brass */
+  .topbar {
+    height: 58px; display: flex; align-items: center; gap: 16px; padding: 0 18px;
+    background:
+      linear-gradient(180deg, #4a3623, #2f2114 55%, #24180f);
+    border-bottom: 1px solid #1a1008;
+    box-shadow: inset 0 1px 0 rgba(255, 226, 178, .22), inset 0 -1px 0 rgba(0, 0, 0, .6);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .seal {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e8c98d, var(--brass) 45%, #7c5a2b);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .6), inset 0 1px 2px rgba(255, 255, 255, .6), inset 0 -2px 4px rgba(0, 0, 0, .35);
+    display: grid; place-items: center; color: #3b2a12; font: 700 15px/1 var(--serif);
+    text-shadow: 0 1px 0 rgba(255, 235, 190, .6);
+  }
+  .brand .name { color: #f0e2c8; font: 600 16px/1.2 var(--serif); letter-spacing: .04em; text-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
+  .brand .sub { color: #b39a72; font: 10px/1 var(--mono); letter-spacing: .28em; text-transform: uppercase; margin-top: 3px; }
+
+  .divider { width: 1px; height: 26px; background: linear-gradient(#1a1008, #6b4f2f, #1a1008); }
+
+  .doc-label {
+    display: flex; align-items: center; gap: 10px; padding: 5px 14px 5px 12px;
+    background: linear-gradient(180deg, #f7f0df, #e8dcc2);
+    border-radius: 3px; box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
+    transform: rotate(-.35deg);
+  }
+  .doc-label { white-space: nowrap; }
+  .doc-label b { font: 600 13.5px/1.3 var(--serif); }
+  .doc-label span { font: 10.5px/1 var(--mono); color: var(--ink-soft); }
+
+  .grow { flex: 1; }
+
+  .search-slot {
+    width: 236px; height: 30px; border-radius: 15px; display: flex; align-items: center; padding: 0 12px;
+    background: linear-gradient(180deg, #1b120a, #2a1c11);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, .8), 0 1px 0 rgba(255, 220, 170, .12);
+    color: #9c8462; font: 12px/1 var(--sans);
+  }
+  .search-slot kbd { margin-left: auto; font: 10px/1 var(--mono); color: #7f6848; border: 1px solid #57432c; border-radius: 3px; padding: 2px 5px; }
+
+  .tool-btn {
+    height: 30px; padding: 0 12px; border: 0; border-radius: 4px; cursor: pointer;
+    background: linear-gradient(180deg, #f3ead6, #dccfb2);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 3px rgba(0, 0, 0, .5);
+    color: #3a2c1b; font: 600 11.5px/1 var(--sans);
+  }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #a86254, #7c3a2f 60%, #57241c);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .55), inset 0 1px 2px rgba(255, 255, 255, .35);
+  }
+
+  /* ------------------------------------------------------------------ body */
+  .body { flex: 1; display: flex; min-height: 0; background: #20150c; }
+
+  /* card tray */
+  .tray {
+    width: 272px; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, .025) 0 2px, transparent 2px 8px),
+      linear-gradient(180deg, #3a291a, #2a1c11);
+    border-right: 1px solid #170f08;
+    box-shadow: inset -10px 0 24px rgba(0, 0, 0, .45);
+  }
+  .tray-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px; }
+  .tray-head b { color: #e8d7b6; font: 600 11px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; }
+  .tray-head span { color: #8f7754; font: 10px/1 var(--mono); }
+  .new-card {
+    height: 38px; border-radius: 4px; border: 1px dashed #7d6543; color: #d9c49f;
+    background: rgba(255, 255, 255, .03);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: 600 12px/1 var(--sans);
+  }
+  .cards { overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 8px; }
+  .index-card {
+    position: relative; padding: 10px 12px 11px 14px; border-radius: 3px;
+    background:
+      repeating-linear-gradient(0deg, rgba(120, 100, 70, .07) 0 1px, transparent 1px 22px),
+      linear-gradient(180deg, #f6efdd, #ebdfc7);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
+    border-left: 3px solid #cbb994;
+  }
+  .index-card .title { font: 600 13px/1.35 var(--serif); }
+  .index-card .meta { margin-top: 5px; font: 10.5px/1 var(--mono); color: var(--ink-soft); display: flex; gap: 8px; }
+  .index-card.active {
+    transform: translateX(3px) rotate(-.25deg);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .5), inset 0 1px 0 #fff;
+    border-left-color: var(--red);
+  }
+  .index-card.active::after {
+    content: ""; position: absolute; right: 10px; top: 9px; width: 7px; height: 7px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #c86a5c, #8e3327);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  }
+  .tab {
+    position: absolute; right: 12px; top: -7px; padding: 1px 8px; border-radius: 3px 3px 0 0;
+    background: #d9c9a8; color: #5a4a32; font: 9px/1.5 var(--mono); letter-spacing: .08em;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, .25);
+  }
+
+  /* paper desk */
+  .editor { flex: 1; min-width: 0; padding: 18px 22px 14px; display: flex; flex-direction: column; gap: 12px;
+    background: radial-gradient(700px 400px at 30% 0%, rgba(255, 255, 255, .04), transparent 60%), #21160d; }
+
+  .paper {
+    flex: 1; min-height: 0; border-radius: 4px; position: relative; display: flex; flex-direction: column;
+    background:
+      repeating-linear-gradient(0deg, rgba(120, 100, 70, .055) 0 1px, transparent 1px 30px),
+      radial-gradient(120% 80% at 50% 0%, #fbf5e7, var(--paper) 60%, var(--paper-2));
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(120, 100, 70, .18), inset 0 1px 0 #fff;
+    overflow: hidden;
+  }
+  .paper::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background: repeating-linear-gradient(115deg, rgba(140, 120, 85, .05) 0 1px, transparent 1px 6px);
+  }
+  .paper::after {
+    content: ""; position: absolute; right: 0; bottom: 0; width: 46px; height: 46px;
+    background: linear-gradient(135deg, transparent 48%, #e2d5b9 50%, #f7f0df 62%, #d8c8a7 100%);
+    box-shadow: -4px -4px 8px rgba(0, 0, 0, .12);
+    border-top-left-radius: 4px;
+  }
+
+  .paper-head { padding: 18px 74px 12px 26px; display: flex; align-items: flex-start; gap: 16px; position: relative; z-index: 1; }
+  .doc-title { font: 600 21px/1.25 var(--serif); letter-spacing: .01em; }
+  .doc-sub { margin-top: 4px; font: 10.5px/1 var(--mono); color: var(--ink-soft); letter-spacing: .04em; }
+  .paper-actions { margin-left: auto; display: flex; gap: 7px; align-items: center; }
+  .paper-btn {
+    height: 30px; padding: 0 12px; border-radius: 4px; border: 1px solid #b9a884; cursor: pointer;
+    background: linear-gradient(180deg, #fbf5e7, #e8dcc2);
+    box-shadow: 0 1px 0 #fff inset, 0 2px 3px rgba(0, 0, 0, .22);
+    color: #3c2f1e; font: 600 11.5px/1 var(--sans); white-space: nowrap;
+  }
+  .paper-btn.primary {
+    border-color: #7c2a20; color: #fdf3e2;
+    background: linear-gradient(180deg, #b04a3b, #8a2f24);
+    box-shadow: 0 1px 0 rgba(255, 220, 200, .35) inset, 0 3px 5px rgba(0, 0, 0, .35);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+  }
+
+  .ribbon {
+    position: absolute; right: 22px; top: -2px; width: 30px; height: 74px; z-index: 1;
+    background: linear-gradient(90deg, #a5372a, #c2503f 45%, #8d2c21);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, .35);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%);
+  }
+  .ribbon span {
+    position: absolute; top: 26px; left: 0; right: 0; text-align: center;
+    color: #fbe9d8; font: 700 9.5px/1 var(--mono); transform: rotate(0deg);
+  }
+
+  .gauge { padding: 0 26px 10px; display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+  .gauge .track {
+    flex: 1; height: 8px; border-radius: 4px;
+    background: #d8c9a9; box-shadow: inset 0 1px 3px rgba(90, 70, 40, .45), 0 1px 0 #fff;
+    overflow: hidden;
+  }
+  .gauge .track i {
+    display: block; height: 100%; width: 68%;
+    background: linear-gradient(180deg, #c46a55, #95352a);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+  }
+  .gauge .num { font: 700 10.5px/1 var(--mono); color: var(--ink-soft); letter-spacing: .06em; }
+
+  .pages { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; position: relative; z-index: 1; }
+  .page { padding: 4px 30px 18px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+  .page.right {
+    border-left: 1px solid #d3c3a3;
+    box-shadow: inset 12px 0 18px -14px rgba(90, 70, 40, .5);
+    background: repeating-linear-gradient(0deg, rgba(150, 60, 45, .05) 0 1px, transparent 1px 30px);
+    position: relative;
+  }
+  .page.right::before {
+    content: ""; position: absolute; left: 16px; top: 0; bottom: 0; width: 1px;
+    background: rgba(150, 60, 45, .28);
+  }
+  .page-head { font: 9.5px/1 var(--mono); letter-spacing: .24em; text-transform: uppercase; color: #9a8b70; padding: 4px 0 8px; }
+
+  .seg { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 9px 6px; border-radius: 2px; position: relative; }
+  .seg:hover { background: rgba(180, 150, 100, .12); }
+  .seg .no { font: 10px/1.8 var(--mono); color: #a2937a; }
+  .seg .src { font: 13px/1.75 var(--serif); color: #4c4438; }
+  .seg .tgt { font: 13.5px/1.8 var(--sans); color: var(--ink); min-height: 24px; }
+  .seg .tgt.empty { color: #a3957c; font-style: italic; }
+  .seg.active { background: linear-gradient(90deg, rgba(214, 178, 92, .28), rgba(214, 178, 92, .05)); }
+  .seg.active::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+    background: var(--red); border-radius: 1px;
+  }
+  .mark { background: rgba(226, 196, 120, .45); padding: 0 2px; border-radius: 2px; }
+
+  /* inspector cards */
+  .inspector { width: 306px; padding: 16px 14px; display: flex; flex-direction: column; gap: 12px;
+    background: linear-gradient(180deg, #2c1e12, #24180f); border-left: 1px solid #150e07;
+    box-shadow: inset 12px 0 24px rgba(0, 0, 0, .35); }
+  .note {
+    position: relative; padding: 14px 14px 12px; border-radius: 2px;
+    background: linear-gradient(180deg, #f8f1df, #eee2cb);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
+    transform: rotate(-.4deg);
+  }
+  .note.tape::before {
+    content: ""; position: absolute; left: 50%; top: -9px; width: 76px; height: 18px; transform: translateX(-50%) rotate(-2deg);
+    background: rgba(226, 212, 178, .72);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+    border-left: 1px dashed rgba(160, 140, 100, .5); border-right: 1px dashed rgba(160, 140, 100, .5);
+  }
+  .note.sticky {
+    background: linear-gradient(180deg, #f3dfa0, #e7cb7c);
+    transform: rotate(.7deg);
+    box-shadow: 0 8px 14px rgba(0, 0, 0, .4);
+  }
+  .note h4 { margin: 0 0 8px; font: 700 9.5px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: #8a7a5c; }
+  .term-line { display: flex; align-items: center; gap: 6px; font: 12px/1.9 var(--serif); }
+  .term-line .from { color: #6a6253; }
+  .term-line .arrow { color: #a2937a; }
+  .term-line .to { font-weight: 700; }
+  .term-line .stamp {
+    margin-left: auto; padding: 1px 5px; border: 1px solid rgba(150, 60, 45, .55); border-radius: 2px;
+    color: var(--red); font: 700 8px/1.4 var(--mono); letter-spacing: .12em; transform: rotate(-2deg);
+  }
+  .match { font: 11.5px/1.6 var(--sans); color: #5b5446; }
+  .match-bar { height: 6px; background: #d9caab; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(90, 70, 40, .4); margin: 6px 0 8px; }
+  .match-bar i { display: block; height: 100%; width: 92%; background: repeating-linear-gradient(90deg, #7d6a4c 0 4px, #9c8864 4px 8px); border-radius: 3px; }
+  .suggest { font: 12.5px/1.75 var(--serif); color: #4b4437; }
+  .suggest-actions { margin-top: 9px; display: flex; gap: 6px; }
+  .mini-btn { height: 26px; padding: 0 9px; border-radius: 3px; border: 1px solid #b7a684; background: linear-gradient(180deg, #faf3e3, #e7dbbf); font: 600 10.5px/1 var(--sans); color: #3c2f1e; box-shadow: 0 1px 0 #fff inset, 0 1px 2px rgba(0, 0, 0, .25); }
+
+  /* status strip */
+  .status {
+    height: 32px; display: flex; align-items: center; gap: 18px; padding: 0 16px;
+    background: linear-gradient(180deg, #2a1c11, #1c120a);
+    border-top: 1px solid #100a05; color: #9d8764;
+    font: 10.5px/1 var(--mono); letter-spacing: .04em;
+    box-shadow: inset 0 1px 0 rgba(255, 220, 170, .12);
+  }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: #7d9a7f; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+
+  /* ------------------------------------------------------------------ tasks */
+  .board { flex: 1; padding: 26px 34px 18px; display: flex; flex-direction: column; gap: 18px; }
+  .board-head { display: flex; align-items: flex-end; gap: 16px; }
+  .folder-tab {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px 9px;
+    background: linear-gradient(180deg, #e8d3a5, #d8bf8c); border-radius: 6px 6px 0 0;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .5);
+    color: #4a3a22;
+  }
+  .folder-tab h1 { margin: 0; font: 700 22px/1 var(--serif); letter-spacing: .02em; }
+  .board-head p { margin: 0 0 4px; color: #b7a486; font: 11.5px/1.5 var(--sans); }
+  .stats { margin-left: auto; display: flex; gap: 8px; }
+  .stat {
+    min-width: 112px; padding: 9px 12px; border-radius: 3px;
+    background: linear-gradient(180deg, #f6efdd, #e9ddc5);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .35), inset 0 1px 0 #fff;
+    border-top: 3px solid #c9b993;
+  }
+  .stat b { display: block; font: 700 18px/1.1 var(--mono); color: #3c3122; }
+  .stat span { font: 9.5px/1 var(--mono); color: #8b7b5e; letter-spacing: .12em; text-transform: uppercase; }
+
+  .cards-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; flex: 1; }
+  .task-card {
+    position: relative; border-radius: 3px; padding: 14px 14px 12px;
+    background:
+      repeating-linear-gradient(0deg, rgba(120, 100, 70, .055) 0 1px, transparent 1px 26px),
+      linear-gradient(180deg, #f8f1e0, #eadfc7);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
+    border-top: 3px solid #c8b896;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .task-card .tab { background: #d3bf94; }
+  .task-card .title { font: 700 15px/1.35 var(--serif); }
+  .task-card .client { font: 10.5px/1 var(--mono); color: #7d6f56; }
+  .stampmark {
+    position: absolute; right: 10px; top: 12px; padding: 3px 8px 2px; border: 2px solid rgba(150, 60, 45, .55);
+    color: rgba(150, 60, 45, .75); font: 700 9px/1.3 var(--mono); letter-spacing: .12em;
+    border-radius: 3px; transform: rotate(-6deg); opacity: .9;
+  }
+  .stampmark.green { border-color: rgba(60, 90, 65, .5); color: rgba(60, 90, 65, .8); }
+  .stampmark.gold { border-color: rgba(160, 125, 60, .55); color: rgba(140, 105, 45, .85); }
+  .progress-line { display: flex; align-items: center; gap: 8px; }
+  .progress-line .track { flex: 1; height: 7px; border-radius: 4px; background: #d8c9a9; box-shadow: inset 0 1px 2px rgba(90, 70, 40, .4); }
+  .progress-line .track i { display: block; height: 100%; background: linear-gradient(180deg, #7f9a80, #54725a); border-radius: 4px; }
+  .progress-line span { font: 700 10px/1 var(--mono); color: #6a5d47; }
+  .task-card .snippet { font: 11.5px/1.6 var(--serif); color: #6f6450; border-top: 1px dashed #cfc0a0; padding-top: 8px; }
+  .task-card .checks { display: flex; gap: 6px; flex-wrap: wrap; }
+  .task-card .checks span { font: 9px/1 var(--mono); letter-spacing: .08em; color: #7d6f56; border: 1px solid #cbbd9f; border-radius: 2px; padding: 2px 5px; background: rgba(255, 255, 255, .25); }
+  .task-foot { display: flex; align-items: flex-end; margin-top: auto; }
+  .amount { font: 700 15px/1 var(--mono); color: #3a3020; }
+  .amount small { font: 9.5px/1 var(--mono); color: #8b7b5e; }
+  .task-card .paper-btn { margin-left: auto; height: 27px; padding: 0 10px; font-size: 10.5px; }
+
+  /* ------------------------------------------------------------------ settings */
+  .folio {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 780px; height: 540px; z-index: 6; display: flex; border-radius: 6px; overflow: hidden;
+    background: linear-gradient(160deg, #4a3522, #2c1d10);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .75), 0 0 0 2px #1b1108, inset 0 1px 0 rgba(255, 220, 170, .25);
+  }
+  .scrim { position: absolute; inset: 0; background: rgba(12, 18, 14, .55); z-index: 5; }
+  .folio-nav { width: 188px; padding: 20px 12px; display: flex; flex-direction: column; gap: 3px; border-right: 1px solid #1b1108; }
+  .folio-nav b { color: #b9a17a; font: 700 10px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; padding: 0 10px 10px; }
+  .fol-item {
+    height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 3px;
+    color: #a9916c; font: 12px/1 var(--sans);
+  }
+  .fol-item.active {
+    color: #2f2416; background: linear-gradient(180deg, #f4ebd7, #e4d6b8);
+    box-shadow: 0 1px 0 #fff inset, 0 2px 4px rgba(0, 0, 0, .4);
+  }
+  .folio-main { flex: 1; background: linear-gradient(180deg, #f7f0df, #eee3cc); padding: 20px 22px; display: flex; flex-direction: column; gap: 13px; }
+  .folio-head { display: flex; align-items: center; }
+  .folio-head h3 { margin: 0; font: 700 17px/1 var(--serif); }
+  .close-seal {
+    margin-left: auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #c06a5c, #8c3327 60%, #62231a);
+    color: #f7ddc8; font: 700 15px/1 var(--serif);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .45), inset 0 1px 2px rgba(255, 255, 255, .35);
+  }
+  .form-row { display: flex; flex-direction: column; gap: 5px; }
+  .form-row label { font: 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #8b7a5c; }
+  .form-input {
+    height: 34px; border-radius: 3px; padding: 0 10px; display: flex; align-items: center;
+    background: linear-gradient(180deg, #e7dbc1, #f3ebd9);
+    box-shadow: inset 0 2px 4px rgba(90, 70, 40, .3), 0 1px 0 #fff;
+    font: 12.5px/1 var(--mono); color: #3b3223;
+  }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .model-strip {
+    display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 3px;
+    background: linear-gradient(180deg, #e2d5b9, #efe6d1);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(0, 0, 0, .18);
+    border-left: 3px solid #5d7a61;
+  }
+  .model-strip .dot { width: 8px; height: 8px; border-radius: 50%; background: #6f8f75; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .3); }
+  .model-strip b { font: 700 12.5px/1 var(--serif); }
+  .model-strip span { font: 10px/1 var(--mono); color: #7d6f56; }
+  .model-strip .ok { margin-left: auto; font: 700 9px/1 var(--mono); color: #4f6b54; letter-spacing: .1em; }
+  .folio-stats { display: flex; gap: 10px; margin-top: 2px; }
+  .folio-stats .fs { flex: 1; padding: 8px 10px; border: 1px solid #cbbd9f; border-radius: 3px; background: linear-gradient(180deg, #efe6d1, #e7dbc1); box-shadow: inset 0 1px 0 #fff; }
+  .folio-stats b { display: block; font: 700 15px/1.2 var(--mono); }
+  .folio-stats span { font: 9px/1 var(--mono); color: #8b7a5c; letter-spacing: .1em; text-transform: uppercase; }
+  .nav-plate { margin: 10px 8px 0; padding: 8px; text-align: center; border-radius: 3px; background: linear-gradient(180deg, #b08d57, #7d5c2e); color: #f1dfbc; font: 700 8.5px/1.4 var(--mono); letter-spacing: .14em; box-shadow: inset 0 1px 0 rgba(255, 240, 200, .4), 0 1px 2px rgba(0, 0, 0, .4); }
+  .folio-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+  .knob-row { display: flex; gap: 16px; }
+  .knob { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .knob i {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 28%, #f0e3c8, #c9b48c 55%, #8f7a55);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .4), inset 0 1px 1px rgba(255, 255, 255, .7);
+    position: relative;
+  }
+  .knob i::after { content: ""; position: absolute; left: 50%; top: 5px; width: 2px; height: 10px; background: #5a4a30; transform: translateX(-50%) rotate(28deg); transform-origin: bottom center; }
+  .knob span { font: 8.5px/1 var(--mono); color: #7d6f56; letter-spacing: .1em; text-transform: uppercase; }
+
+  .badge { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ================================================================ 工作台 -->
+<div class="screen" id="screen-work">
+  <div class="window">
+    <div class="topbar">
+      <div class="brand">
+        <div class="seal">A</div>
+        <div><div class="name">Aura Margin</div><div class="sub">Translation Desk</div></div>
+      </div>
+      <div class="divider"></div>
+      <div class="doc-label"><b>供应商服务协议</b><span>EN → ZH · DOCX</span></div>
+      <div class="grow"></div>
+      <div class="search-slot">搜索任务、段落、术语 <kbd>⌘K</kbd></div>
+      <button class="tool-btn">收信</button>
+      <div class="avatar"></div>
+    </div>
+
+    <div class="body">
+      <div class="tray">
+        <div class="tray-head"><b>任务卡</b><span>04 / 12</span></div>
+        <div class="new-card">＋ 新建任务</div>
+        <div class="cards">
+          <div class="index-card active"><div class="title">供应商服务协议</div><div class="meta">张三 · 41 段 · 68%</div></div>
+          <div class="index-card"><div class="title">M1 报价验收</div><div class="meta">内部 · 12 段 · 100%</div></div>
+          <div class="index-card"><div class="title">产品手册 2027</div><div class="meta">李四 · 208 段 · 12%</div></div>
+          <div class="index-card"><div class="title">保密协议（英译中）</div><div class="meta">王五 · 27 段 · 待报价</div></div>
+          <div class="index-card"><div class="title">年度财报摘要</div><div class="meta">赵六 · 96 段 · 待收款</div></div>
+        </div>
+      </div>
+
+      <div class="editor">
+        <div class="paper">
+          <div class="ribbon"><span>68%</span></div>
+          <div class="paper-head">
+            <div>
+              <div class="doc-title">供应商服务协议</div>
+              <div class="doc-sub">SUPPLIER SERVICES AGREEMENT · 305 字 · 待审 12</div>
+            </div>
+            <div class="paper-actions">
+              <button class="paper-btn">导入</button>
+              <button class="paper-btn">AI 翻译</button>
+              <button class="paper-btn">交稿检查</button>
+              <button class="paper-btn primary">导出</button>
+            </div>
+          </div>
+
+          <div class="gauge">
+            <div class="track"><i></i></div>
+            <div class="num">28 / 41 · 68%</div>
+          </div>
+
+          <div class="pages">
+            <div class="page">
+              <div class="page-head">原文</div>
+              <div class="seg active">
+                <div class="no">01</div>
+                <div><div class="src">SUPPLIER SERVICES AGREEMENT</div></div>
+              </div>
+              <div class="seg">
+                <div class="no">02</div>
+                <div class="src">This Supplier Services Agreement (the “Agreement”) is made on 12 March 2026 between Northwind Trading Ltd., Hong Kong (the “Supplier”), and 上海澜图文化传播有限公司, whose registered address is 上海市黄浦区中山东一路 12 号 8 楼 (the “Customer”).</div>
+              </div>
+              <div class="seg">
+                <div class="no">03</div>
+                <div class="src">1. Scope of Services</div>
+              </div>
+              <div class="seg">
+                <div class="no">04</div>
+                <div class="src">1.1 The Supplier shall provide translation, proofreading and localization services for the materials listed in Schedule A, in accordance with the specifications agreed in writing by both parties.</div>
+              </div>
+              <div class="seg">
+                <div class="no">05</div>
+                <div class="src">1.2 The Services include:</div>
+              </div>
+            </div>
+
+            <div class="page right">
+              <div class="page-head">译文</div>
+              <div class="seg active">
+                <div class="no">01</div>
+                <div><div class="tgt">供应商服务协议</div></div>
+              </div>
+              <div class="seg">
+                <div class="no">02</div>
+                <div class="tgt">本供应商服务协议（以下简称“本协议”）于 <span class="mark">12 March 2026</span> 由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司（注册地址为上海市黄浦区中山东一路 12 号 8 楼，以下简称“客户”）签订。</div>
+              </div>
+              <div class="seg">
+                <div class="no">03</div>
+                <div class="tgt">1. 服务范围</div>
+              </div>
+              <div class="seg">
+                <div class="no">04</div>
+                <div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div>
+              </div>
+              <div class="seg">
+                <div class="no">05</div>
+                <div class="tgt empty">点此输入译文…</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector">
+        <div class="note tape">
+          <h4>术语 · 本段命中</h4>
+          <div class="term-line"><span class="from">Supplier</span><span class="arrow">→</span><span class="to">供应商</span><span class="stamp">锁定</span></div>
+          <div class="term-line"><span class="from">Customer</span><span class="arrow">→</span><span class="to">客户</span><span class="stamp">锁定</span></div>
+          <div class="term-line"><span class="from">Agreement</span><span class="arrow">→</span><span class="to">本协议</span><span class="stamp">锁定</span></div>
+        </div>
+        <div class="note">
+          <h4>老底 · 相似句对</h4>
+          <div class="match">Northwind 框架协议 2025</div>
+          <div class="match-bar"><i></i></div>
+          <div class="match">本协议由 Northwind Trading Ltd. 与客户于 2025 年签订…</div>
+          <div class="suggest-actions"><button class="mini-btn">查看句对</button></div>
+        </div>
+        <div class="note sticky">
+          <h4>AI 建议 · 语气</h4>
+          <div class="suggest">这一段是定义条款，建议保留 “(the “Supplier”)” 的括号形式，与后文引用一致。</div>
+          <div class="suggest-actions"><button class="mini-btn">采纳建议</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="dot"></span><span>自动保存 · 刚刚</span>
+      <span>deepseek-flash</span>
+      <span>上下文 ±2 段</span>
+      <span>术语锁 6 · 保真 0 问题</span>
+      <div class="grow"></div>
+      <span>J / K 切段 · ⌘S 保存</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ 任务 -->
+<div class="screen" id="screen-tasks">
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><div class="seal">A</div><div><div class="name">Aura Margin</div><div class="sub">Translation Desk</div></div></div>
+      <div class="divider"></div>
+      <div class="doc-label"><b>任务档案</b><span>04 / 12</span></div>
+      <div class="grow"></div>
+      <div class="search-slot">搜索任务、客户 <kbd>⌘K</kbd></div>
+      <button class="tool-btn">收信</button>
+      <div class="avatar"></div>
+    </div>
+    <div class="board">
+      <div class="board-head">
+        <div class="folder-tab"><h1>任务</h1></div>
+        <p>四个进行中，两个待收款。点卡片回到编辑。</p>
+        <div class="stats">
+          <div class="stat"><b>04</b><span>进行中</span></div>
+          <div class="stat"><b>02</b><span>待收款</span></div>
+          <div class="stat"><b>¥8,420</b><span>本月应收</span></div>
+        </div>
+      </div>
+      <div class="cards-grid">
+        <div class="task-card">
+          <span class="tab">进行中</span>
+          <div class="title">供应商服务协议</div>
+          <div class="client">张三 · EN → ZH</div>
+          <div class="stampmark">翻译中</div>
+          <div class="progress-line"><div class="track"><i style="width:68%"></i></div><span>68%</span></div>
+                    <div class="snippet">“本供应商服务协议（以下简称「本协议」）于 12 March…”</div>
+          <div class="checks"><span>术语 6</span><span>未审 12</span><span>41 段</span></div>
+          <div class="task-foot"><div class="amount">¥200.00 <small>报价</small></div><button class="paper-btn primary">继续</button></div>
+        </div>
+        <div class="task-card">
+          <div class="title">产品手册 2027</div>
+          <div class="client">李四 · EN → ZH</div>
+          <div class="stampmark">翻译中</div>
+          <div class="progress-line"><div class="track"><i style="width:12%"></i></div><span>12%</span></div>
+                    <div class="snippet">“2.4 安装与验收标准：设备到货后 7 个工作日内…”</div>
+          <div class="checks"><span>术语 24</span><span>208 段</span></div>
+          <div class="task-foot"><div class="amount">¥1,860.00 <small>报价</small></div><button class="paper-btn">打开</button></div>
+        </div>
+        <div class="task-card">
+          <div class="title">M1 报价验收</div>
+          <div class="client">内部 · EN → ZH</div>
+          <div class="stampmark green">已平账</div>
+          <div class="progress-line"><div class="track"><i style="width:100%"></i></div><span>100%</span></div>
+                    <div class="snippet">“已交稿 · 验收通过 · 已平账”</div>
+          <div class="checks"><span>已平账</span><span>12 段</span></div>
+          <div class="task-foot"><div class="amount">¥200.00 <small>已收</small></div><button class="paper-btn">账本</button></div>
+        </div>
+        <div class="task-card">
+          <div class="title">保密协议（英译中）</div>
+          <div class="client">王五 · EN → ZH</div>
+          <div class="stampmark gold">待报价</div>
+          <div class="progress-line"><div class="track"><i style="width:0%"></i></div><span>0%</span></div>
+                    <div class="snippet">“尚未导入文件，先报价再开工”</div>
+          <div class="checks"><span>27 段</span><span>未报价</span></div>
+          <div class="task-foot"><div class="amount">¥ — <small>未报价</small></div><button class="paper-btn">报价</button></div>
+        </div>
+        <div class="task-card">
+          <div class="title">年度财报摘要</div>
+          <div class="client">赵六 · ZH → EN</div>
+          <div class="stampmark gold">待收款</div>
+          <div class="progress-line"><div class="track"><i style="width:100%"></i></div><span>100%</span></div>
+                    <div class="snippet">“已交稿 3 天 · 账期 30 天”</div>
+          <div class="checks"><span>96 段</span><span>待收款</span></div>
+          <div class="task-foot"><div class="amount">¥3,200.00 <small>应收</small></div><button class="paper-btn">记一笔</button></div>
+        </div>
+        <div class="task-card" style="align-items:center; justify-content:center; border-top-color:#a8936c; background: repeating-linear-gradient(45deg, rgba(120,100,70,.06) 0 6px, transparent 6px 12px), linear-gradient(180deg,#efe6d1,#e2d5b9);">
+          <div style="font:700 26px/1 var(--serif); color:#8b7a5c">＋</div>
+          <div style="font:12px/1.5 var(--sans); color:#7d6f56">新建任务 · 拖入文件</div>
+        </div>
+      </div>
+    </div>
+    <div class="status"><span class="dot"></span><span>本地优先 · 数据只在你这台机器</span><div class="grow"></div><span>⌘K 搜索 · N 新建</span></div>
+  </div>
+</div>
+
+<!-- ================================================================ 设置 -->
+<div class="screen" id="screen-settings">
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><div class="seal">A</div><div><div class="name">Aura Margin</div><div class="sub">Translation Desk</div></div></div>
+      <div class="divider"></div>
+      <div class="doc-label"><b>设置</b><span>MODEL</span></div>
+      <div class="grow"></div>
+      <div class="search-slot">搜索设置 <kbd>⌘K</kbd></div>
+      <div class="avatar"></div>
+    </div>
+    <div class="body" style="position:relative">
+      <div style="flex:1; background: radial-gradient(700px 400px at 40% 20%, rgba(255,255,255,.05), transparent 70%), #21160d"></div>
+      <div class="scrim"></div>
+      <div class="folio">
+        <div class="folio-nav">
+          <b>设置</b>
+          <div class="fol-item active">✦ 模型</div>
+          <div class="fol-item">✎ 提示词</div>
+          <div class="fol-item">✉ 邮箱</div>
+          <div class="fol-item">⇩ 导出</div>
+          <div class="fol-item">⚖ 版本</div>
+          <div class="grow"></div>
+          <div class="fol-item">◔ 快捷键</div>
+          <div class="nav-plate">AURA MARGIN · V0.1 STANDARD</div>
+        </div>
+        <div class="folio-main">
+          <div class="folio-head"><h3>模型</h3><div class="close-seal">×</div></div>
+          <div class="model-strip"><span class="dot"></span><b>deepseek-flash</b><span>sk-…c8bf</span><span class="ok">已配置 · 正常</span></div>
+          <div class="form-row"><label>接口地址</label><div class="form-input">https://api.deepseek.com/v1</div></div>
+          <div class="two">
+            <div class="form-row"><label>模型名</label><div class="form-input">deepseek-flash</div></div>
+            <div class="form-row"><label>思考强度</label><div class="form-input">跟随供应商默认</div></div>
+          </div>
+          <div class="form-row"><label>API Key</label><div class="form-input">•••••••••••••••• c8bf</div></div>
+          <div class="knob-row">
+            <div class="knob"><i></i><span>上下文 ±2</span></div>
+            <div class="knob"><i style="transform:rotate(40deg)"></i><span>温度 0.2</span></div>
+            <div class="knob"><i style="transform:rotate(-30deg)"></i><span>输出 自动</span></div>
+          </div>
+          <div class="folio-stats">
+            <div class="fs"><b>128</b><span>本月调用</span></div>
+            <div class="fs"><b>¥3.20</b><span>估算成本</span></div>
+            <div class="fs"><b>0.9s</b><span>平均延迟</span></div>
+          </div>
+          <div class="folio-foot"><button class="paper-btn">测试连接</button><button class="paper-btn primary">保存</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="status"><span class="dot"></span><span>所有配置只存本地</span><div class="grow"></div><span>Esc 关闭</span></div>
+  </div>
+</div>
+
+</body>
+</html>
