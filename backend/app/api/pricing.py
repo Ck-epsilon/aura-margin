@@ -6,10 +6,12 @@ import json
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.core import pricing
 from app.core.util import new_id, now_iso
+from app.deliver.quote_pdf import render_quote_pdf
 from app.documents import counting
 from app.documents.cache import parse_cached
 from app.store.db import Database
@@ -345,3 +347,38 @@ def update_quote_status(quote_id: str, payload: QuoteStatus, request: Request) -
         "amount_text": pricing.money(row["total_cents"], row["currency"]),
         "expired": bool(row["valid_until"] and row["valid_until"] < today),
     }
+
+
+@router.get("/jobs/{job_id}/quote-pdf")
+def quote_pdf(job_id: str, request: Request):
+    """把最新一版报价渲染成 PDF，直接下载。"""
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if job is None:
+            raise HTTPException(status_code=404, detail="找不到这个任务")
+        quote = conn.execute(
+            "SELECT * FROM quotes WHERE job_id = ? ORDER BY version DESC LIMIT 1",
+            (job_id,),
+        ).fetchone()
+    if quote is None:
+        raise HTTPException(status_code=400, detail="这单还没有报价，先报价再导出")
+
+    output_dir = settings.root / "jobs" / job_id / "output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    destination = output_dir / f"quote-v{quote['version']}.pdf"
+    try:
+        render_quote_pdf(
+            destination,
+            job=dict(job),
+            quote=dict(quote),
+            client_name=job["client_name"] or "",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"生成报价单失败：{exc}") from exc
+    return FileResponse(
+        destination,
+        media_type="application/pdf",
+        filename=f"报价单-{job['title']}-v{quote['version']}.pdf",
+    )

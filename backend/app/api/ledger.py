@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.core import ledger
@@ -271,3 +274,43 @@ def receivables(request: Request) -> list[dict]:
         )
     rows.sort(key=lambda row: (row["overdue_days"] == 0, -row["overdue_days"], -row["outstanding_cny_cents"]))
     return rows
+
+
+@router.get("/ledger/export.csv")
+def export_ledger_csv(request: Request):
+    """全部任务的应收/已收/待收，导出成 Excel 能直接打开的 CSV。"""
+    db: Database = request.app.state.db
+    with db.session() as conn:
+        jobs = [dict(row) for row in conn.execute("SELECT * FROM jobs ORDER BY created_at DESC")]
+        payments = [dict(row) for row in conn.execute("SELECT * FROM payments")]
+    grouped: dict[str, list[dict]] = {}
+    for payment in payments:
+        grouped.setdefault(payment["job_id"], []).append(payment)
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["任务", "客户", "状态", "币种", "应收(元)", "已收(元)", "待收(元)", "交稿日", "到期日", "逾期天数", "收款状态"]    )
+    for job in jobs:
+        summary = ledger.summarize(job, grouped.get(job["id"], []))
+        writer.writerow(
+            [
+                job["title"],
+                job["client_name"] or "",
+                job["status"],
+                job["currency"],
+                f"{summary['total_cny_cents'] / 100:.2f}",
+                f"{summary['received_cny_cents'] / 100:.2f}",
+                f"{summary['outstanding_cny_cents'] / 100:.2f}",
+                job["delivered_at"][:10] if job["delivered_at"] else "",
+                job["due_date"] or "",
+                summary["overdue_days"],
+                summary["payment_status"],
+            ]
+        )
+    body = "\ufeff" + buffer.getvalue()
+    return Response(
+        body.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="ledger.csv"'},
+    )

@@ -955,6 +955,7 @@
         <div class="quote-actions">
           <button type="button" class="primary" id="quote-save">保存报价</button>
           <button type="button" id="quote-copy">复制话术</button>
+          <button type="button" id="quote-pdf">导出 PDF</button>
         </div>
         <pre class="quote-text" id="quote-text"></pre>
         <h3 class="sheet-sub">历史报价</h3>
@@ -1016,6 +1017,7 @@
       <div class="sheet-head">
         <strong id="ledger-title">账本</strong>
         <div>
+          <button type="button" class="ghost" id="ledger-export">导出 CSV</button>
           <button type="button" class="ghost" id="ledger-back" hidden>返回列表</button>
           <button type="button" class="ghost" id="ledger-close">关闭</button>
         </div>
@@ -3554,6 +3556,13 @@
         if (file) importTerms(file);
         event.target.value = "";
       });
+      $("quote-pdf").addEventListener("click", () => {
+        if (!state.job) return;
+        downloadTemplate(`/api/jobs/${state.job.id}/quote-pdf`, "报价单.pdf");
+      });
+      $("ledger-export").addEventListener("click", () =>
+        downloadTemplate("/api/ledger/export.csv", "ledger.csv")
+      );
       $("view-switch").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-view]");
         if (!button) return;
