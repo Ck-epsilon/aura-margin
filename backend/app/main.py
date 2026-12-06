@@ -96,8 +96,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(module.router, prefix="/api")
 
     @app.get("/", response_class=HTMLResponse)
-    def index() -> str:
-        return render_index(settings)
+    def index() -> HTMLResponse:
+        return HTMLResponse(
+            render_index(settings),
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
 
     return app
 
