@@ -211,12 +211,14 @@ def review_segments(document_id: str, payload: ReviewRequest, request: Request) 
             placeholders = ",".join("?" for _ in payload.segment_ids)
             conn.execute(
                 f"UPDATE segments SET reviewed = ?, updated_at = ? WHERE document_id = ?"
-                f" AND id IN ({placeholders})",
+                f" AND id IN ({placeholders})"
+                + (" AND TRIM(target_text) <> ''" if reviewed else ""),
                 [reviewed, now, document_id, *payload.segment_ids],
             )
         else:
             conn.execute(
-                "UPDATE segments SET reviewed = ?, updated_at = ? WHERE document_id = ?",
+                "UPDATE segments SET reviewed = ?, updated_at = ? WHERE document_id = ?"
+                + (" AND TRIM(target_text) <> ''" if reviewed else ""),
                 (reviewed, now, document_id),
             )
         row = conn.execute(
@@ -252,10 +254,15 @@ def export_document(
                 (document_id,),
             ).fetchall()
         ]
+    rows = [
+        row
+        for row in segment_rows
+        if row["target_text"].strip() and (not reviewed_only or row["reviewed"])
+    ]
     with db.session() as conn:
         terms = [dict(row) for row in conn.execute("SELECT * FROM glossary ORDER BY source_term")]
     report = qa.check(
-        parsed.blocks, segment_rows, json.loads(document["flags"] or "[]"), terms
+        parsed.blocks, rows, json.loads(document["flags"] or "[]"), terms
     )
     blocking = [
         item
@@ -274,11 +281,6 @@ def export_document(
     if facts["untranslated"] and not force and not reviewed_only:
         raise HTTPException(status_code=409, detail=facts)
 
-    rows = [
-        row
-        for row in segment_rows
-        if row["target_text"].strip() and (not reviewed_only or row["reviewed"])
-    ]
     texts = {row["anchor"]: row["target_text"] for row in rows}
     if reviewed_only and not texts:
         raise HTTPException(status_code=400, detail="没有标记为已审的译文，先把段落标成已审再导出")

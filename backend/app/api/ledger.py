@@ -276,6 +276,14 @@ def receivables(request: Request) -> list[dict]:
     return rows
 
 
+def _csv_safe(value) -> str:
+    """中和 Excel 公式注入：以 = + - @ 开头的单元格前缀单引号。"""
+    text = "" if value is None else str(value)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
+
+
 @router.get("/ledger/export.csv")
 def export_ledger_csv(request: Request):
     """全部任务的应收/已收/待收，导出成 Excel 能直接打开的 CSV。"""
@@ -290,13 +298,14 @@ def export_ledger_csv(request: Request):
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(
-        ["任务", "客户", "状态", "币种", "应收(元)", "已收(元)", "待收(元)", "交稿日", "到期日", "逾期天数", "收款状态"]    )
+        ["任务", "客户", "状态", "币种", "应收(元)", "已收(元)", "待收(元)", "交稿日", "到期日", "逾期天数", "收款状态"]
+    )
     for job in jobs:
         summary = ledger.summarize(job, grouped.get(job["id"], []))
         writer.writerow(
             [
-                job["title"],
-                job["client_name"] or "",
+                _csv_safe(job["title"]),
+                _csv_safe(job["client_name"] or ""),
                 job["status"],
                 job["currency"],
                 f"{summary['total_cny_cents'] / 100:.2f}",

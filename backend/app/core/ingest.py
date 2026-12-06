@@ -36,6 +36,25 @@ def ingest_document(db: Database, settings, job_id: str, filename: str, data: by
             "SELECT id FROM documents WHERE job_id = ? AND content_hash = ?",
             (job_id, digest),
         ).fetchone()
+        if existing is None:
+            # 迁移前上传的文档 content_hash 为空：按文件内容补算一次，识别出重复。
+            legacy = conn.execute(
+                "SELECT id, rel_path FROM documents WHERE job_id = ? AND content_hash = ''",
+                (job_id,),
+            ).fetchall()
+            for row in legacy:
+                legacy_path = settings.root / row["rel_path"]
+                try:
+                    if hashlib.sha256(legacy_path.read_bytes()).hexdigest() != digest:
+                        continue
+                except OSError:
+                    continue
+                conn.execute(
+                    "UPDATE documents SET content_hash = ? WHERE id = ?",
+                    (digest, row["id"]),
+                )
+                existing = row
+                break
     if existing is not None:
         return {
             "document_id": existing["id"],
