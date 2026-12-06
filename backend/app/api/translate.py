@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core import jobs as job_core
-from app.core.edition import edition_of
+from app.core.edition import edition_of, require_pro
 from app.core.termlock import LockResult, enforce
 from app.core.terms import contains_term
 from app.core.util import now_iso
@@ -89,6 +89,7 @@ def _context(conn, document_id: str, seq_index: int, window: int = 1) -> tuple[s
 
 @router.post("/segments/{segment_id}/translate")
 def translate_segment(segment_id: int, request: Request, preview: bool = False) -> dict:
+    require_pro(request, "AI 翻译")
     db: Database = request.app.state.db
     try:
         gateway = request.app.state.llm_factory()
@@ -184,6 +185,7 @@ def _record_ai_revision(conn, segment_id: int, text: str) -> None:
 
 @router.post("/documents/{document_id}/translate")
 def translate_document(document_id: str, payload: BatchRequest, request: Request) -> dict:
+    require_pro(request, "AI 翻译")
     db: Database = request.app.state.db
     try:
         gateway = request.app.state.llm_factory()

@@ -42,11 +42,12 @@ def test_prompt_settings_roundtrip(client: TestClient) -> None:
     assert current["preset"] == "marketing"
     assert current["custom"] == ""
 
-    # Standard 版不接受自定义提示词：这是 Pro 能力
-    blocked = client.put(
+    # 测试客户端默认是 Pro：自定义提示词必须能保存
+    saved_custom = client.put(
         "/api/settings/prompt", json={"preset": "marketing", "custom": "品牌名保留英文。"}
     )
-    assert blocked.status_code == 403
+    assert saved_custom.status_code == 200
+    assert saved_custom.json()["custom"] == "品牌名保留英文。"
 
     normalized = client.put(
         "/api/settings/prompt", json={"preset": "not-a-preset", "custom": ""}

@@ -42,9 +42,19 @@ def test_standard_exposes_capabilities(tmp_path: Path) -> None:
         caps = data["edition"]["capabilities"]
         assert caps["program_terms"] is True
         assert caps["custom_prompt"] is False
+        assert caps["ai_translate"] is False
         assert caps["ai_terms"] is False
         assert caps["ai_assets"] is False
         assert caps["ai_prompt"] is False
+        assert caps["builtin_prompts"] is True
+
+
+def test_standard_rejects_all_ai_translate(tmp_path: Path) -> None:
+    app_client, settings = make_client(tmp_path, "standard")
+    with app_client as client:
+        client.headers.update({"x-studio-token": settings.token})
+        assert client.post("/api/segments/1/translate").status_code == 403
+        assert client.post("/api/documents/doc_missing/translate", json={"limit": 2}).status_code == 403
 
 
 def test_standard_rejects_custom_prompt_and_ai(tmp_path: Path) -> None:
@@ -66,11 +76,38 @@ def test_standard_rejects_custom_prompt_and_ai(tmp_path: Path) -> None:
             blocked = client.post(path, json=body)
             assert blocked.status_code == 403, (path, blocked.text)
 
+        assert client.put(
+            "/api/settings/llm",
+            json={
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-flash",
+                "provider": "deepseek",
+                "temperature": 0.2,
+                "api_key": "sk-test",
+            },
+        ).status_code == 403
+        assert client.post("/api/settings/llm/test", json={}).status_code == 403
+
+
+def test_active_license_upgrades_to_pro(monkeypatch, tmp_path: Path) -> None:
+    import app.core.license as license_core
+
+    app_client, settings = make_client(tmp_path, "standard")
+    monkeypatch.setattr(license_core, "status", lambda root: {"state": "active"})
+    with app_client as client:
+        client.headers.update({"x-studio-token": settings.token})
+        data = client.get("/api/settings").json()["edition"]
+        assert data["name"] == "pro"
+        assert data["capabilities"]["ai_translate"] is True
+
 
 def test_pro_ai_term_extraction(tmp_path: Path) -> None:
     app_client, settings = make_client(tmp_path, "pro")
     with app_client as client:
         client.headers.update({"x-studio-token": settings.token})
+        caps = client.get("/api/settings").json()["edition"]["capabilities"]
+        assert caps["ai_translate"] is True
+        assert caps["ai_terms"] is True
         job = client.post("/api/jobs", json={"title": "术语"}).json()
         from docx import Document
 

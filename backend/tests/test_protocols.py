@@ -131,7 +131,8 @@ def test_mail_test_accepts_unsaved_values(client: TestClient, monkeypatch) -> No
     assert captured["password"] == "app-password"
 
 
-def test_edition_can_be_switched_at_runtime(tmp_path: Path) -> None:
+def test_edition_can_be_switched_at_runtime(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AURA_MARGIN_EDITION_SWITCH", "1")
     settings = Settings(
         root=tmp_path / "ws", port=17863, token=secrets.token_urlsafe(8), edition="standard"
     )

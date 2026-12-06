@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+import os
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -5,7 +9,7 @@ from app.core.util import now_iso
 from app.documents import counting
 from app.llm.gateway import LlmError
 from app.llm.service import SECRET_KEY, key_hint, read_config, write_config
-from app.core.edition import LABELS, capabilities, resolve
+from app.core.edition import LABELS, capabilities, require_pro, resolve
 from app.llm.gateway import LlmError, LlmGateway
 from app.llm.providers import all_providers, provider_for_base_url
 from app.llm.prompts import PRESETS as PROMPT_PRESETS
@@ -100,18 +104,21 @@ def get_settings(request: Request) -> dict:
 
 def _edition_view(request: Request) -> dict:
     db = request.app.state.db
-    edition = resolve(db, request.app.state.settings.edition)
+    root = request.app.state.settings.root
+    edition = resolve(db, request.app.state.settings.edition, root)
     return {
         "name": edition,
         "label": LABELS.get(edition, ""),
         "capabilities": capabilities(edition),
-        "switchable": True,
+        "switchable": os.environ.get("AURA_MARGIN_EDITION_SWITCH", "").strip() == "1",
         "default": request.app.state.settings.edition,
     }
 
 
 @router.put("/settings/edition")
 def update_edition(payload: EditionUpdate, request: Request) -> dict:
+    if os.environ.get("AURA_MARGIN_EDITION_SWITCH", "").strip() != "1":
+        raise HTTPException(status_code=403, detail="正式版锁定版本，升级 Pro 需授权")
     db = request.app.state.db
     write_edition_override(db, payload.name)
     return _edition_view(request)
@@ -124,7 +131,9 @@ def get_prompt(request: Request) -> dict:
 
 @router.put("/settings/prompt")
 def update_prompt(payload: PromptUpdate, request: Request) -> dict:
-    caps = capabilities(request.app.state.settings.edition)
+    from app.core.edition import edition_of
+
+    caps = capabilities(edition_of(request))
     if payload.custom.strip() and not caps["custom_prompt"]:
         raise HTTPException(
             status_code=403,
@@ -175,6 +184,7 @@ def _llm_view(request: Request) -> dict:
 
 @router.put("/settings/llm")
 def update_llm(payload: LlmUpdate, request: Request) -> dict:
+    require_pro(request, "AI 模型配置")
     db: Database = request.app.state.db
     secrets = request.app.state.secrets
     base_url = payload.base_url.strip().rstrip("/")
@@ -208,6 +218,7 @@ class LlmTest(BaseModel):
 @router.post("/settings/llm/test")
 def test_llm(request: Request, payload: LlmTest | None = None) -> dict:
     """测试连接：可以带未保存的表单值，不必先保存。"""
+    require_pro(request, "AI 模型测试")
     db: Database = request.app.state.db
     secrets = request.app.state.secrets
     config = read_config(db)

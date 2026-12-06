@@ -16,7 +16,12 @@ from app.main import create_app
 
 @pytest.fixture()
 def settings(tmp_path: Path) -> Settings:
-    value = Settings(root=tmp_path / "workspace", port=17860, token=secrets.token_urlsafe(8))
+    value = Settings(
+        root=tmp_path / "workspace",
+        port=17860,
+        token=secrets.token_urlsafe(8),
+        edition="pro",
+    )
     value.ensure_layout()
     return value
 

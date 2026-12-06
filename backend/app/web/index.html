@@ -1140,7 +1140,7 @@
         <p class="muted small" style="margin:8px 0 0">留空即跟随文档。字号只作用于正文，标题保留原字号。</p>
       </section>
 
-      <section>
+      <section id="llm-section">
         <h2>模型</h2>
         <p class="muted small" id="llm-summary" style="margin:0 0 8px">未配置</p>
         <details class="inline-more" id="llm-config">
@@ -1305,6 +1305,7 @@
           </div>
           <div class="docbar-actions">
           <div class="counts" id="counts">—</div>
+          <button type="button" class="mini" id="next-untranslated" hidden>下一段未译</button>
           <div class="density" id="density" hidden></div>
           <span class="ai-status" id="ai-status"></span>
           <div class="spacer"></div>
@@ -1977,6 +1978,7 @@
           body: JSON.stringify({ token }),
         });
         await loadLicense();
+        await loadSettings();
         toast("授权已激活", "ok");
       } catch (error) {
         toast(error.message, "error");
@@ -2072,6 +2074,15 @@
         : "Standard 版只用内置预设；Pro 可自定义并由 AI 优化";
       $("prompt-ai").hidden = !caps.ai_prompt;
       $("term-ai").hidden = !caps.ai_terms;
+      $("ai-btn").hidden = false;
+      $("ai-btn").textContent = caps.ai_translate ? "AI 翻译" : "AI 翻译 · Pro";
+      $("ai-btn").title = caps.ai_translate
+        ? "用模型翻译本文档里未译的段落"
+        : "AI 翻译是 Pro 功能：点击查看授权";
+      $("ai-status").hidden = !caps.ai_translate;
+      $("insp-ai").hidden = false;
+      $("insp-ai").textContent = caps.ai_translate ? "AI 建议" : "AI 建议 · Pro";
+      $("llm-section").hidden = !caps.ai_translate;
       updatePromptDesc();
       $("translate-context").value = String((data.translate && data.translate.context) ?? 1);
       syncLlmProvider(false);
@@ -2240,7 +2251,11 @@
     }
 
     async function toggleEdition() {
-      if (!state.edition || !state.edition.switchable) return;
+      if (!state.edition) return;
+      if (!state.edition.switchable) {
+        showProUpsell("AI 功能");
+        return;
+      }
       const next = state.edition.name === "pro" ? "standard" : "pro";
       const label = next === "pro" ? "Pro" : "Standard";
       if (!await confirmDialog(`切换到 ${label} 版？同一份数据不会变，只是能力开关。`)) return;
@@ -2255,6 +2270,11 @@
       } catch (error) {
         toast(error.message, "error");
       }
+    }
+
+    function showProUpsell(feature) {
+      toast(`${feature} 需要 Pro：先激活 Pro 授权`, "warn");
+      $("license-btn").click();
     }
 
     function applyMailPreset(provider) {
@@ -2864,6 +2884,24 @@
       renderDensity();
       renderInspector();
       syncTopbarDoc();
+      const nextUntranslated = $("next-untranslated");
+      if (nextUntranslated) nextUntranslated.hidden = !(total > done);
+    }
+
+    function focusNextUntranslated() {
+      const segment = state.segments.find((item) => !item.target_text.trim());
+      if (!segment) {
+        toast("这一段文档已经全部有译文了", "ok");
+        return;
+      }
+      const row = document.querySelector(`.segment[data-segment="${segment.id}"]`);
+      if (row) {
+        row.scrollIntoView({ behavior: "smooth", block: "center" });
+        const target = row.querySelector(".merged-target, .target, [contenteditable]");
+        target?.focus();
+      }
+      state.inspectSegment = segment;
+      renderInspector();
     }
 
     function initRail() {
@@ -3154,12 +3192,14 @@
                 title: segment.reviewed ? "标记为未审" : "标记为已审",
                 onclick: () => toggleReview(segment),
               }, segment.reviewed ? "✓" : "审"),
-              el("button", {
-                class: "mini",
-                type: "button",
-                title: "用模型译这一段",
-                onclick: () => translateSegment(segment, target),
-              }, "AI 译"),
+              caps.ai_translate
+                ? el("button", {
+                    class: "mini",
+                    type: "button",
+                    title: "用模型译这一段",
+                    onclick: () => translateSegment(segment, target),
+                  }, "AI 译")
+                : null,
               caps.ai_assets
                 ? el("button", {
                     class: "mini",
@@ -4767,7 +4807,14 @@
       $("quote-urgency").addEventListener("change", () => previewQuote());
       $("quote-save").addEventListener("click", () => saveQuote());
       $("quote-copy").addEventListener("click", () => copyQuote());
-      $("ai-btn").addEventListener("click", () => translateMissing());
+      $("ai-btn").addEventListener("click", () => {
+        if (!(state.edition?.capabilities || {}).ai_translate) {
+          showProUpsell("AI 翻译");
+          return;
+        }
+        translateMissing();
+      });
+      $("next-untranslated").addEventListener("click", () => focusNextUntranslated());
       $("check-btn").addEventListener("click", () => openCheck());
       $("check-close").addEventListener("click", () => {
         $("check-sheet").hidden = true;
@@ -5047,7 +5094,13 @@
         clearTimeout(inspectorAssetTimer);
         inspectorAssetTimer = setTimeout(searchInspectorAssets, 350);
       });
-      $("insp-ai")?.addEventListener("click", () => suggestFromInspector());
+      $("insp-ai")?.addEventListener("click", () => {
+        if (!(state.edition?.capabilities || {}).ai_translate) {
+          showProUpsell("AI 建议");
+          return;
+        }
+        suggestFromInspector();
+      });
       $("insp-review")?.addEventListener("click", () => {
         if (state.inspectSegment) toggleReview(state.inspectSegment);
       });
