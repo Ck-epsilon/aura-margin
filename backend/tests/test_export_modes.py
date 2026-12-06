@@ -87,3 +87,29 @@ def test_export_rejects_unknown_mode(client, sample_docx: Path, upload_doc) -> N
     response = client.post(f"/api/documents/{document['id']}/export?mode=sideways")
     assert response.status_code == 400
     assert "translation" in response.json()["detail"]
+
+
+def test_export_api_bilingual_writes_both_languages(
+    client, sample_docx: Path, upload_doc
+) -> None:
+    job = client.post("/api/jobs", json={"title": "对照"}).json()
+    document = upload_doc(job["id"], sample_docx).json()["document"]
+    segments = client.get(f"/api/documents/{document['id']}/segments").json()
+    for segment in segments:
+        client.patch(
+            f"/api/segments/{segment['id']}",
+            json={"target_text": f"对照译文 {segment['seq_index']}"},
+        )
+
+    response = client.post(
+        f"/api/documents/{document['id']}/export?force=true&mode=bilingual"
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["mode"] == "bilingual"
+    assert "_对照-" in body["rel_path"]
+
+    paragraph_texts = [p.text for p in Document(body["path"]).paragraphs]
+    assert any(text.startswith("对照译文") for text in paragraph_texts)
+    assert "第二条 付款方式：合同签署后三十日内付清。" in paragraph_texts
+
