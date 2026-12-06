@@ -956,6 +956,69 @@
     .layout { grid-template-columns: 64px 280px minmax(0, 1fr); }
     .inspector { display: none; }
   }
+  .task-board {
+    flex: 1; min-height: 0; overflow: auto; padding: 34px 14px 20px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .55);
+    border: 1px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 18px 46px rgba(20, 26, 40, .1);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+  }
+  .board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0 6px 20px; }
+  .board-head h1 { margin: 0; font-size: 30px; line-height: 1.1; letter-spacing: -.03em; }
+  .board-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+  .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .task-card {
+    display: flex; flex-direction: column; align-items: stretch; gap: 9px;
+    padding: 16px; border-radius: 15px; text-align: left;
+    background: rgba(255, 255, 255, .78);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 8px 22px rgba(20, 26, 40, .06);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .task-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(20, 26, 40, .12); }
+  .task-card.active { outline: 2px solid rgba(0, 113, 227, .4); }
+  .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .card-title { font-size: 14px; line-height: 1.35; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .card-meta, .card-foot { font-size: 11.5px; color: var(--muted); }
+  .status-pill {
+    flex: none; padding: 3px 8px; border-radius: 999px; font-size: 10px;
+    background: rgba(0, 0, 0, .06); color: var(--muted); white-space: nowrap;
+  }
+  .status-pill.st-NEW_INQUIRY { background: rgba(142, 142, 150, .14); }
+  .status-pill.st-IN_PROGRESS { background: rgba(74, 140, 255, .14); color: #2a62c9; }
+  .status-pill.st-READY_TO_DELIVER { background: rgba(199, 154, 63, .16); color: #8a6414; }
+  .status-pill.st-DELIVERED_UNPAID { background: rgba(224, 122, 63, .16); color: #a84e18; }
+  .status-pill.st-SETTLED { background: rgba(67, 168, 96, .16); color: #237a3d; }
+  .status-pill.st-CANCELLED, .status-pill.st-WRITTEN_OFF { background: rgba(90, 90, 96, .14); }
+  .board-empty { grid-column: 1 / -1; padding: 60px 20px; text-align: center; color: var(--muted); }
+  .board-empty strong { display: block; font-size: 18px; color: var(--text); margin-bottom: 6px; }
+  .sheet {
+    background: rgba(20, 26, 40, .26);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
+  }
+  .sheet-panel, .dialog.settings {
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, .85);
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 32px 90px rgba(15, 23, 42, .24);
+  }
+  .sheet-head, .settings-head { border-bottom: 1px solid rgba(0, 0, 0, .06); }
+  .sheet-body, .settings-body { background: transparent; }
+  .sheet-body input, .sheet-body select, .sheet-body textarea,
+  .settings-body input, .settings-body select, .settings-body textarea {
+    border-color: rgba(0, 0, 0, .1); background: rgba(255, 255, 255, .9);
+  }
+  .sheet-body h3, .sheet-sub { letter-spacing: .02em; }
+  .sheet-body button { border-radius: 9px; }
+  .dialog.settings { max-height: 86vh; overflow: auto; }
+  #insp-asset-q { margin-bottom: 8px; font-size: 12px; }
+  .insp-asset { padding: 8px; border-radius: 9px; background: rgba(0, 0, 0, .04); font-size: 11.5px; }
+  .insp-asset + .insp-asset { margin-top: 6px; }
+  .insp-asset-src { color: var(--muted); line-height: 1.45; }
+  .insp-asset-tgt { margin-top: 3px; font-weight: 600; line-height: 1.45; }
 </style>
 </head>
 <body>
@@ -984,7 +1047,7 @@
 
   <div class="layout">
     <nav class="app-rail" aria-label="功能">
-      <button type="button" data-target="job-title" title="任务">▤</button>
+      <button type="button" data-target="board" title="任务">▤</button>
       <button type="button" data-target="assets-btn" title="老底">▦</button>
       <button type="button" data-target="glossary-btn" title="术语">⌗</button>
       <button type="button" data-target="ledger-btn" title="账本">¥</button>
@@ -1209,6 +1272,16 @@
 
     <main class="main">
       <div class="placeholder" id="placeholder">把 .docx / .xlsx / .pptx / .pdf 拖进来，或先新建任务</div>
+      <section class="task-board" id="task-board" hidden>
+        <header class="board-head">
+          <div>
+            <h1>任务</h1>
+            <p id="board-summary">—</p>
+          </div>
+          <button type="button" class="primary" id="board-new">＋ 新建任务</button>
+        </header>
+        <div class="board-grid" id="board-grid"></div>
+      </section>
       <div id="workspace" hidden>
         <div class="docbar">
           <div class="docbar-info">
@@ -1286,6 +1359,11 @@
         <h3>术语</h3>
         <div class="insp-list" id="insp-terms">加载中…</div>
         <button type="button" class="mini" data-target="glossary-btn">管理术语</button>
+      </section>
+      <section class="insp-card">
+        <h3>老底</h3>
+        <input id="insp-asset-q" placeholder="输入原文句子检索" maxlength="120" />
+        <div class="insp-list" id="insp-assets">点原文句子可自动带入</div>
       </section>
       <section class="insp-card">
         <h3>交稿检查</h3>
@@ -2411,6 +2489,47 @@
       list.replaceChildren(...rows);
     }
 
+    function renderJobBoard() {
+      const grid = $("board-grid");
+      if (!grid) return;
+      const summary = $("board-summary");
+      if (summary) summary.textContent = state.jobs.length ? `${state.jobs.length} 个任务` : "还没有任务";
+      const cards = state.jobs.map((job) =>
+        el("button", {
+          class: "task-card" + (state.job && state.job.id === job.id ? " active" : ""),
+          type: "button",
+          onclick: () => selectJob(job.id),
+        },
+          el("div", { class: "card-top" },
+            el("strong", { class: "card-title", text: job.title }),
+            el("span", { class: `status-pill st-${job.status}`, text: job.status_label || job.status })
+          ),
+          el("div", { class: "card-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"} → ${job.target_lang || "zh"}` }),
+          el("div", { class: "card-foot", text: `${job.document_count || 0} 个文件` })
+        )
+      );
+      if (!cards.length) {
+        cards.push(el("div", { class: "board-empty" },
+          el("strong", { text: "还没有任务" }),
+          el("p", { class: "muted", text: "在左边输入任务名，或把文件拖进来。" })
+        ));
+      }
+      grid.replaceChildren(...cards);
+    }
+
+    function showTaskBoard() {
+      state.job = null;
+      state.doc = null;
+      state.segments = [];
+      $("workspace").hidden = true;
+      $("placeholder").hidden = true;
+      $("task-board").hidden = false;
+      renderJobs();
+      renderJobBoard();
+      syncTopbarDoc();
+      renderInspector();
+    }
+
     function updatePromptDesc() {
       const preset = state.promptPresets.find((item) => item.id === $("prompt-preset").value);
       $("prompt-desc").textContent = preset ? preset.description : "";
@@ -2607,7 +2726,7 @@
           state.doc = null;
           state.segments = [];
           $("workspace").hidden = true;
-          $("placeholder").hidden = false;
+          showTaskBoard();
         }
         await loadJobs();
         toast("任务已删除", "ok");
@@ -2640,7 +2759,7 @@
       }
     }
 
-    async function selectJob(jobId) {
+      async function selectJob(jobId) {
       state.job = await api(`/api/jobs/${jobId}`);
       state.doc = null;
       state.segments = [];
@@ -2648,6 +2767,7 @@
       $("quote-sheet").hidden = true;
       $("check-sheet").hidden = true;
       renderJobs();
+      $("task-board").hidden = true;
       $("placeholder").hidden = true;
       $("workspace").hidden = false;
       $("doc-name").textContent = state.job.title;
@@ -2734,6 +2854,10 @@
             $("job-title")?.focus();
             return;
           }
+          if (target === "board") {
+            showTaskBoard();
+            return;
+          }
           $(target)?.click();
         });
       });
@@ -2761,6 +2885,44 @@
         state.glossaryTerms = [];
       }
       renderInspector();
+    }
+
+    let inspectorAssetTimer = null;
+
+    async function searchInspectorAssets() {
+      const input = $("insp-asset-q");
+      const box = $("insp-assets");
+      if (!input || !box) return;
+      const query = input.value.trim();
+      if (!query) {
+        box.textContent = "点原文句子可自动带入";
+        return;
+      }
+      try {
+        const hits = await api(`/api/assets/search?q=${encodeURIComponent(query)}`);
+        if (!hits.length) {
+          box.textContent = "老底里没找到相似句。";
+          return;
+        }
+        box.replaceChildren(
+          ...hits.slice(0, 3).map((hit) =>
+            el("div", { class: "insp-asset" },
+              el("div", { class: "insp-asset-src", text: hit.source_text }),
+              el("div", { class: "insp-asset-tgt", text: hit.target_text || "（无译文）" })
+            )
+          )
+        );
+      } catch (error) {
+        box.textContent = error.message;
+      }
+    }
+
+    function selectSegmentForInspector(segment) {
+      const input = $("insp-asset-q");
+      if (!input || !segment.source_text) return;
+      input.value = segment.source_text.slice(0, 120);
+      clearTimeout(inspectorAssetTimer);
+      inspectorAssetTimer = setTimeout(searchInspectorAssets, 250);
     }
 
     function renderInspector() {
@@ -2903,7 +3065,11 @@
           "data-segment": String(segment.id),
         },
           el("div", { class: "index", text: String(segment.seq_index + 1) }),
-          el("div", { class: "source", text: segment.source_text }),
+          el("div", {
+            class: "source",
+            text: segment.source_text,
+            onclick: () => selectSegmentForInspector(segment),
+          }),
           el("div", { class: "target-wrap" },
             el("div", { class: "target-tools" },
               el("button", {
@@ -4798,6 +4964,12 @@
       await loadJobs();
       initRail();
       loadInspectorTerms();
+      $("board-new")?.addEventListener("click", () => $("job-title")?.focus());
+      $("insp-asset-q")?.addEventListener("input", () => {
+        clearTimeout(inspectorAssetTimer);
+        inspectorAssetTimer = setTimeout(searchInspectorAssets, 350);
+      });
+      showTaskBoard();
       await loadLicense(true);
     }
 
