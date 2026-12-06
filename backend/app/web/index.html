@@ -540,6 +540,80 @@
     box-shadow: var(--shadow);
   }
   .drop-card small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  /* —— 视觉体系 v2：参考 xAI 的单色层级 + Apple 的留白与圆角 —— */
+  :root {
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --panel-sunken: #f3f3f6;
+    --text: #0b0b0c;
+    --muted: #6b6b70;
+    --line: #e8e8ed;
+    --line-strong: #d8d8de;
+    --accent: #0b0b0c;
+    --accent-text: #ffffff;
+    --field: #f2f2f5;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 12px 32px rgba(0, 0, 0, .06);
+  }
+  html[data-theme="dark"] {
+    --bg: #060607;
+    --panel: #0d0d0f;
+    --panel-sunken: #08080a;
+    --text: #f2f2f2;
+    --muted: #8e8e96;
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .16);
+    --accent: #f5f5f7;
+    --accent-text: #050506;
+    --field: #141416;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: none;
+  }
+  body { font-size: 13.5px; letter-spacing: .01em; }
+  .sidebar { width: 288px; padding: 18px 16px; }
+  .sidebar section h2,
+  .sheet-sub {
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  input:not([type="checkbox"]):not([type="file"]),
+  select,
+  textarea {
+    background: var(--field);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--line-strong);
+    box-shadow: 0 0 0 3px rgba(128, 128, 128, .12);
+  }
+  button { border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: transparent; padding: 7px 12px; }
+  button:hover { background: var(--panel-sunken); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.primary:hover { filter: brightness(.92); }
+  .job { border: 1px solid transparent; border-radius: 10px; padding: 9px 11px; }
+  .job:hover { background: var(--panel-sunken); }
+  .job.active { background: var(--panel-sunken); border-color: var(--line-strong); }
+  .job-title { display: flex; align-items: center; gap: 2px; }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; background: var(--muted); flex: none; }
+  .status-dot.st-NEW_INQUIRY { background: #8e8e96; }
+  .status-dot.st-IN_PROGRESS { background: #4a8cff; }
+  .status-dot.st-READY_TO_DELIVER { background: #c79a3f; }
+  .status-dot.st-DELIVERED_UNPAID { background: #e07a3f; }
+  .status-dot.st-SETTLED { background: #43a860; }
+  .status-dot.st-CANCELLED,
+  .status-dot.st-WRITTEN_OFF { background: #5a5a60; }
+  .empty-state { padding: 28px 10px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
+  .empty-state strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
+  .skeleton { height: 52px; border-radius: 10px; margin-bottom: 6px; background: linear-gradient(90deg, var(--panel-sunken), var(--line), var(--panel-sunken)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 </style>
 </head>
 <body>
@@ -1059,6 +1133,15 @@
     </div>
   </div>
 
+  <dialog id="confirm-dialog" class="dialog">
+    <h3 id="confirm-title" style="margin:0 0 10px">确认</h3>
+    <p id="confirm-body" class="muted small" style="margin:0 0 16px;white-space:pre-wrap"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="confirm-cancel">取消</button>
+      <button type="button" class="primary" id="confirm-ok">确定</button>
+    </div>
+  </dialog>
+
   <dialog id="register-dialog" class="dialog">
     <h3 style="margin:0 0 10px">微软应用注册</h3>
     <p class="muted small" style="margin:0 0 10px">
@@ -1111,7 +1194,7 @@
       ["it", "意语"],
     ];
 
-    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null };
+    const state = { jobs: [], job: null, doc: null, segments: [], rules: [], defaultRuleId: null, pricingRules: [], quotePreview: null, countTimer: null, oauthTimer: null, llmProviders: [], llmPrefs: { thinking: "auto", effort: "" }, promptPresets: [], view: localStorage.getItem("aura.view") || "edit", edition: null, jobsLoaded: false };
 
     function fillLanguageSelects() {
       for (const [id, fallback] of [
@@ -1153,9 +1236,25 @@
           const data = await response.json();
           if (data && data.detail) detail = data.detail;
         } catch (error) {}
-        const failure = new Error(
-          typeof detail === "string" ? detail : (detail && detail.message) || "请求失败"
-        );
+        let message;
+        if (typeof detail === "string") {
+          message = detail;
+        } else if (Array.isArray(detail)) {
+          message = detail
+            .slice(0, 3)
+            .map((item) => {
+              const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "";
+              if (item.type === "missing") return `缺少字段：${field || "必填项"}`;
+              if (item.type === "int_parsing" || item.type === "int_type") {
+                return `${field || "字段"}要填数字`;
+              }
+              return `${field ? `${field}：` : ""}${item.msg || "填写有误"}`;
+            })
+            .join("；");
+        } else {
+          message = (detail && detail.message) || "请求失败";
+        }
+        const failure = new Error(message);
         failure.status = response.status;
         failure.detail = detail;
         throw failure;
@@ -1165,6 +1264,27 @@
     }
 
     let toastTimer = null;
+    function confirmDialog(message, { title = "确认", okLabel = "确定" } = {}) {
+      const dialog = $("confirm-dialog");
+      $("confirm-title").textContent = title;
+      $("confirm-body").textContent = message;
+      $("confirm-ok").textContent = okLabel;
+      return new Promise((resolve) => {
+        const finish = (value) => {
+          $("confirm-ok").removeEventListener("click", onOk);
+          $("confirm-cancel").removeEventListener("click", onCancel);
+          if (dialog.open) dialog.close();
+          resolve(value);
+        };
+        const onOk = () => finish(true);
+        const onCancel = () => finish(false);
+        $("confirm-ok").addEventListener("click", onOk);
+        $("confirm-cancel").addEventListener("click", onCancel);
+        dialog.addEventListener("cancel", () => finish(false), { once: true });
+        dialog.showModal();
+      });
+    }
+
     function toast(message, kind = "ok") {
       const node = $("toast");
       node.textContent = message;
@@ -1312,7 +1432,7 @@
       if (!state.edition || !state.edition.switchable) return;
       const next = state.edition.name === "pro" ? "standard" : "pro";
       const label = next === "pro" ? "Pro" : "Standard";
-      if (!window.confirm(`切换到 ${label} 版？同一份数据不会变，只是能力开关。`)) return;
+      if (!await confirmDialog(`切换到 ${label} 版？同一份数据不会变，只是能力开关。`)) return;
       try {
         await api("/api/settings/edition", {
           method: "PUT",
@@ -1500,14 +1620,25 @@
       if (keyword) params.set("q", keyword);
       if (status) params.set("status", status);
       const suffix = params.toString() ? `?${params.toString()}` : "";
+      if (!state.jobsLoaded) {
+        $("job-list").replaceChildren(
+          ...Array.from({ length: 3 }, () => el("div", { class: "skeleton" }))
+        );
+      }
       state.jobs = await api(`/api/jobs${suffix}`);
+      state.jobsLoaded = true;
       renderJobs();
     }
 
     function renderJobs() {
       const list = $("job-list");
       if (!state.jobs.length) {
-        list.replaceChildren(el("p", { class: "muted small", text: "没有匹配的任务。" }));
+        list.replaceChildren(
+          el("div", { class: "empty-state" },
+            el("strong", { text: "还没有任务" }),
+            el("div", { text: "把 .docx / .xlsx / .pptx / .pdf 拖进来，或先建一个任务。" })
+          )
+        );
         return;
       }
       list.replaceChildren(...state.jobs.map((job) => el("div", {
@@ -1518,7 +1649,10 @@
           type: "button",
           onclick: () => selectJob(job.id),
         },
-          el("span", { class: "job-title", text: job.title }),
+          el("span", { class: "job-title" }, 
+            el("span", { class: `status-dot st-${job.status}` }),
+            el("span", { text: job.title })
+          ),
           el("span", { class: "job-meta", text: `${job.client_name || "未填客户"} · ${job.source_lang || "en"}→${job.target_lang || "zh"} · ${job.status_label || job.status} · ${job.document_count} 个文件` }),
         ),
         el("button", {
@@ -1723,7 +1857,7 @@
     }
 
     async function deleteJob(job) {
-      if (!window.confirm(`删除任务「${job.title}」？文件、译文与收款记录都会删掉。`)) return;
+      if (!await confirmDialog(`删除任务「${job.title}」？文件、译文与收款记录都会删掉。`)) return;
       try {
         await api(`/api/jobs/${job.id}`, { method: "DELETE" });
         if (state.job && state.job.id === job.id) {
@@ -2042,7 +2176,7 @@
           if (detail.risky) lines.push(`${detail.risky} 段有多种格式，回写会合并成第一种。`);
           if (detail.blocked) lines.push(`${detail.blocked} 段含超链接或域，改写后链接会消失。`);
           lines.push("仍然导出吗？");
-          if (window.confirm(lines.join("\n"))) await exportDocument(true);
+          if (await confirmDialog(lines.join("\n"))) await exportDocument(true);
           return;
         }
         toast(error.message, "error");
@@ -2860,7 +2994,7 @@
     }
 
     async function jobAction(jobId, action, label) {
-      if (!window.confirm(`确定要${label}吗？`)) return;
+      if (!await confirmDialog(`确定要${label}吗？`)) return;
       try {
         await api(`/api/jobs/${jobId}/${action}`, {
           method: "POST",
@@ -2912,7 +3046,7 @@
     }
 
     async function voidPayment(paymentId, jobId) {
-      if (!window.confirm("作废这笔收款？记录保留，但不再计入已收。")) return;
+      if (!await confirmDialog("作废这笔收款？记录保留，但不再计入已收。")) return;
       try {
         await api(`/api/payments/${paymentId}/void`, {
           method: "POST",
@@ -3172,7 +3306,7 @@
         toast("选两个不同的客户", "warn");
         return;
       }
-      if (!window.confirm("合并后源客户会被删除，任务与报价规则转到目标客户名下。继续？")) return;
+      if (!await confirmDialog("合并后源客户会被删除，任务与报价规则转到目标客户名下。继续？")) return;
       try {
         await api("/api/clients/merge", {
           method: "POST",
@@ -3254,7 +3388,7 @@
     }
 
     async function restoreBackup(name) {
-      if (!window.confirm(`把 ${name} 恢复到新目录？不会覆盖当前数据。`)) return;
+      if (!await confirmDialog(`把 ${name} 恢复到新目录？不会覆盖当前数据。`)) return;
       try {
         const data = await api("/api/system/restore", {
           method: "POST",
