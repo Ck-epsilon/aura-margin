@@ -55,6 +55,7 @@ def configure_account(client: TestClient) -> None:
             "imap_host": "imap.qq.com",
             "smtp_host": "smtp.qq.com",
             "password": "app-password",
+            "allow_senders": "client@example.com",
         },
     )
 

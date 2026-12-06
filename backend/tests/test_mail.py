@@ -65,7 +65,7 @@ def configure(client: TestClient, **overrides):
         "imap_host": "imap.qq.com",
         "smtp_host": "smtp.qq.com",
         "password": "app-password",
-        "allow_senders": "",
+        "allow_senders": "client@example.com",
         "keywords": "",
     }
     payload.update(overrides)

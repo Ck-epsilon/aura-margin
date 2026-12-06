@@ -77,6 +77,7 @@ def test_full_chain_from_mail_to_settled(client: TestClient, tmp_path: Path) -> 
             "imap_host": "imap.qq.com",
             "smtp_host": "smtp.qq.com",
             "password": "app-password",
+            "allow_senders": "client@example.com",
         },
     )
     transport = FakeTransport([("1", build_request_mail())])

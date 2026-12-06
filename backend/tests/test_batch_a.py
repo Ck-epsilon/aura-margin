@@ -153,6 +153,7 @@ def test_mail_job_uses_account_language_pair(client: TestClient) -> None:
             "imap_host": "imap.qq.com",
             "smtp_host": "smtp.qq.com",
             "password": "app-password",
+            "allow_senders": "client@example.com",
             "default_source_lang": "zh",
             "default_target_lang": "en",
         },

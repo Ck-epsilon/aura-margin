@@ -880,10 +880,10 @@
           </div>
         </label>
         <label class="field"><span>收件文件夹（IMAP，默认 INBOX）</span><input id="mail-folder" maxlength="100" placeholder="INBOX" /></label>
-        <label class="field"><span>只收这些邮箱地址（逗号分隔，留空不限）</span><input id="mail-allow" maxlength="1000" /></label>
-        <p class="muted small" style="margin:-2px 0 8px">只比对邮箱地址，例如 `a@b.com`；写信人显示名不参与匹配。</p>
-        <label class="field"><span>关键词（逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
-        <p class="muted small" style="margin:-2px 0 8px">主题或正文里包含任意一个关键词才建单。</p>
+        <label class="field"><span>只收这些邮箱地址（必填，逗号分隔）</span><input id="mail-allow" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">必填。只比对邮箱地址；只对这些地址发来的、带 docx/xlsx/pptx/pdf 附件的邮件建单。</p>
+        <label class="field"><span>关键词（可选，逗号分隔，留空不限）</span><input id="mail-keywords" maxlength="1000" /></label>
+        <p class="muted small" style="margin:-2px 0 8px">可选，进一步收紧：主题或正文包含任一关键词才建单。</p>
         <label class="field">
           <span>来信默认语言对</span>
           <div class="row" style="align-items:center">
@@ -1624,6 +1624,10 @@
       };
       if (!payload.email) {
         toast("先填邮箱地址", "warn");
+        return;
+      }
+      if (!payload.allow_senders) {
+        toast("先填发件邮箱白名单：只对这些地址发来的、带附件的邮件建单", "warn");
         return;
       }
       try {

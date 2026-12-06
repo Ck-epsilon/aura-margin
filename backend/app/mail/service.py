@@ -18,7 +18,9 @@ def passes_filter(account: dict, parsed: ParsedMessage) -> tuple[bool, str]:
         for item in (account.get("allow_senders") or "").split(",")
         if item.strip()
     ]
-    if allow and parsed.sender_email not in allow:
+    if not allow:
+        return False, "没配置发件邮箱白名单"
+    if parsed.sender_email not in allow:
         return False, "发件人不在白名单"
 
     keywords = [
@@ -31,6 +33,13 @@ def passes_filter(account: dict, parsed: ParsedMessage) -> tuple[bool, str]:
         if not any(keyword in haystack for keyword in keywords):
             return False, "没命中关键词"
     return True, ""
+
+
+def has_supported_attachment(parsed: ParsedMessage) -> bool:
+    return any(
+        Path(attachment.filename).suffix.lower() in INGEST_SUFFIXES
+        for attachment in parsed.attachments
+    )
 
 
 def create_job_from_message(db: Database, settings, parsed: ParsedMessage, account: dict) -> str:
@@ -83,6 +92,8 @@ def sync_inbox(db: Database, settings, transport, account: dict, limit: int = 20
             continue
 
         accepted, reason = passes_filter(account, parsed)
+        if accepted and not has_supported_attachment(parsed):
+            accepted, reason = False, "没有可读取的附件"
         job_id = None
         if accepted:
             job_id = create_job_from_message(db, settings, parsed, account)
