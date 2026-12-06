@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Aura Margin · Apple 风原型</title>
+<style>
+  :root {
+    --canvas: #f5f5f7;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --subtle: #86868b;
+    --hairline: rgba(0, 0, 0, .08);
+    --accent: #0071e3;
+    --green: #34c759;
+    --orange: #ff9f0a;
+    --glass: rgba(255, 255, 255, .5);
+    --glass-strong: rgba(255, 255, 255, .72);
+    --stroke: rgba(255, 255, 255, .68);
+    --shadow-lg: 0 30px 80px rgba(20, 26, 40, .18), 0 2px 8px rgba(20, 26, 40, .06);
+    --shadow-sm: 0 8px 24px rgba(20, 26, 40, .1);
+    --blur: blur(36px) saturate(180%);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+      "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: "SF Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #dfe3ea; }
+  body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .screen {
+    width: 1440px; height: 900px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(720px 520px at 10% 6%, rgba(122, 168, 255, .55), transparent 62%),
+      radial-gradient(680px 520px at 92% 10%, rgba(255, 176, 206, .5), transparent 62%),
+      radial-gradient(820px 600px at 50% 112%, rgba(150, 235, 205, .45), transparent 62%),
+      linear-gradient(160deg, #eef1f6, #e7e9ef 55%, #f2eef1);
+  }
+  .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; }
+  .blob.b1 { width: 420px; height: 420px; left: -80px; top: 120px; background: #b7ccff; }
+  .blob.b2 { width: 360px; height: 360px; right: 40px; top: -60px; background: #ffc9dd; }
+  .blob.b3 { width: 460px; height: 460px; right: 220px; bottom: -180px; background: #bff0dc; }
+
+  /* ------------------------------------------------------------- window */
+  .window {
+    position: absolute; inset: 26px; border-radius: 28px; overflow: hidden;
+    display: flex; flex-direction: column;
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    border: 1px solid var(--stroke);
+    box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .85);
+    animation: rise .9s cubic-bezier(.16, 1, .3, 1) both;
+  }
+  .window::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 9;
+    background: radial-gradient(420px 300px at var(--mx, 30%) var(--my, 0%), rgba(255, 255, 255, .38), transparent 70%);
+    mix-blend-mode: screen; opacity: .8;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(26px) scale(.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* ------------------------------------------------------------- topbar */
+  .topbar {
+    height: 64px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 20px;
+    background: rgba(255, 255, 255, .38);
+    border-bottom: 1px solid rgba(255, 255, 255, .5);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, .04);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding-right: 4px; }
+  .mark {
+    width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(160deg, #f7f8fa, #c9ced8);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(0, 0, 0, .18);
+    display: grid; place-items: center; font: 600 14px/1 var(--font); color: #3a3f49;
+  }
+  .brand b { display: block; font: 600 15px/1.15 var(--font); letter-spacing: -.01em; }
+  .brand span { display: block; margin-top: 2px; font: 10px/1 var(--font); color: var(--subtle); letter-spacing: .1em; text-transform: uppercase; }
+
+  .doc-title { margin-left: 10px; display: flex; align-items: center; gap: 10px; }
+  .doc-title b { font: 600 15px/1.2 var(--font); }
+  .chip {
+    height: 22px; padding: 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+    font: 11px/1 var(--font); color: var(--muted);
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .7);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+  }
+  .chip.blue { color: #0066cc; }
+  .chip i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .grow { flex: 1; }
+
+  .search {
+    width: 220px; height: 32px; border-radius: 10px; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; color: var(--subtle); font: 12.5px/1 var(--font);
+    background: rgba(255, 255, 255, .5); border: 1px solid rgba(255, 255, 255, .7);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .03);
+  }
+  .search kbd {
+    margin-left: auto; font: 10px/1 var(--mono); color: var(--subtle);
+    border: 1px solid rgba(0, 0, 0, .1); border-radius: 4px; padding: 2px 5px; background: rgba(255, 255, 255, .6);
+  }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+    border: 1px solid rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .5);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04); color: var(--muted); font: 13px/1 var(--font);
+  }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(145deg, #7aa8ff, #b48cff 60%, #ff9fbd);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .7), 0 2px 6px rgba(0, 0, 0, .15);
+  }
+
+  /* ------------------------------------------------------------- body */
+  .body { flex: 1; display: flex; min-height: 0; }
+
+  /* sidebar */
+  .sidebar {
+    width: 268px; flex: none; padding: 16px 12px; display: flex; flex-direction: column; gap: 8px;
+    background: rgba(255, 255, 255, .26);
+    border-right: 1px solid rgba(255, 255, 255, .5);
+  }
+  .side-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 4px; }
+  .side-head b { font: 600 11px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--subtle); }
+  .side-head span { font: 11px/1 var(--mono); color: var(--subtle); }
+  .new-task {
+    height: 34px; border-radius: 10px; border: 1px solid rgba(0, 113, 227, .28);
+    background: rgba(0, 113, 227, .08); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: 600 12.5px/1 var(--font); margin: 0 4px 6px;
+    transition: transform .2s cubic-bezier(.16, 1, .3, 1), background .2s;
+  }
+  .new-task:active { transform: scale(.97); }
+
+  .job-list { display: flex; flex-direction: column; gap: 2px; }
+  .job {
+    padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 3px;
+    border: 1px solid transparent; cursor: pointer;
+    transition: background .18s, box-shadow .18s, transform .18s cubic-bezier(.16, 1, .3, 1);
+    animation: rise .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 55ms + 120ms);
+  }
+  .job:hover { background: rgba(255, 255, 255, .45); transform: translateY(-1px); }
+  .job.active {
+    background: rgba(255, 255, 255, .78); border-color: rgba(255, 255, 255, .9);
+    box-shadow: 0 6px 20px rgba(20, 26, 40, .1), inset 0 1px 0 #fff;
+  }
+  .job .t { display: flex; align-items: center; gap: 7px; font: 600 13px/1.35 var(--font); }
+  .job .t i { width: 6px; height: 6px; border-radius: 50%; background: #c7c7cc; }
+  .job.active .t i { background: var(--accent); box-shadow: 0 0 0 4px rgba(0, 113, 227, .12); }
+  .job .m { font: 11px/1.2 var(--font); color: var(--subtle); display: flex; gap: 8px; }
+
+  /* main */
+  .main { flex: 1; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .docbar { display: flex; align-items: flex-start; gap: 14px; padding: 2px 4px 0; }
+  .doc-h1 { font: 600 26px/1.2 var(--font); letter-spacing: -.02em; }
+  .doc-sub { margin-top: 4px; display: flex; gap: 8px; align-items: center; font: 12px/1 var(--font); color: var(--subtle); }
+  .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn {
+    height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .75);
+    background: rgba(255, 255, 255, .58); color: var(--ink); font: 500 12.5px/1 var(--font);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(20, 26, 40, .07), inset 0 1px 0 #fff;
+    transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s, background .18s;
+  }
+  .btn:hover { background: rgba(255, 255, 255, .8); box-shadow: 0 6px 18px rgba(20, 26, 40, .12), inset 0 1px 0 #fff; }
+  .btn:active { transform: scale(.97); }
+  .btn.primary {
+    background: var(--accent); border-color: transparent; color: #fff;
+    box-shadow: 0 6px 18px rgba(0, 113, 227, .35), inset 0 1px 0 rgba(255, 255, 255, .3);
+  }
+  .btn.primary:hover { background: #0077ed; }
+
+  /* progress */
+  .progress { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+  .track { flex: 1; height: 5px; border-radius: 999px; background: rgba(0, 0, 0, .08); overflow: hidden; }
+  .track > i {
+    display: block; height: 100%; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, #0a84ff, #64d2ff);
+    box-shadow: 0 0 12px rgba(10, 132, 255, .35);
+    transition: width 1.2s cubic-bezier(.16, 1, .3, 1);
+  }
+  .progress .pct { font: 600 12px/1 var(--mono); color: var(--muted); min-width: 78px; text-align: right; }
+  .progress .done-chip { display: none; }
+
+  /* sheet */
+  .sheet {
+    flex: 1; min-height: 0; border-radius: 20px; overflow: hidden;
+    background: rgba(255, 255, 255, .68);
+    -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, .85);
+    box-shadow: 0 20px 50px rgba(20, 26, 40, .12), inset 0 1px 0 #fff;
+    display: flex; flex-direction: column;
+    animation: rise .8s .1s cubic-bezier(.16, 1, .3, 1) both;
+  }
+  .sheet-head { display: flex; align-items: center; padding: 16px 24px 10px; }
+  .segmented {
+    position: relative; display: inline-flex; padding: 3px; border-radius: 10px;
+    background: rgba(0, 0, 0, .05);
+  }
+  .segmented .pill {
+    position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 8px;
+    background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12);
+    transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), width .35s cubic-bezier(.16, 1, .3, 1);
+  }
+  .segmented button {
+    position: relative; z-index: 1; height: 26px; padding: 0 12px; border: 0; background: none;
+    font: 500 11.5px/1 var(--font); color: var(--muted); border-radius: 8px;
+  }
+  .segmented button.active { color: var(--ink); }
+  .sheet-head .summary { margin-left: auto; font: 11.5px/1 var(--mono); color: var(--subtle); }
+
+  .pages { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; position: relative; }
+  .pages::before {
+    content: ""; position: absolute; left: 50%; top: 10px; bottom: 10px; width: 1px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .08), transparent);
+  }
+  .page { padding: 0 26px 16px; overflow: hidden; display: flex; flex-direction: column; }
+  .page-label { font: 600 10px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--subtle); padding: 4px 0 10px; }
+
+  .seg {
+    display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 10px 11px;
+    border-radius: 10px; position: relative;
+    transition: background .2s;
+  }
+  .seg:hover { background: rgba(0, 0, 0, .025); }
+  .seg.active { background: rgba(0, 113, 227, .07); }
+  .seg.active::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px; border-radius: 2px;
+    background: var(--accent);
+  }
+  .seg .no { font: 10.5px/1.8 var(--mono); color: #b0b0b5; }
+  .seg .src { font: 13.5px/1.8 var(--font); color: #4b4b50; }
+  .seg .tgt { font: 13.5px/1.85 var(--font); color: var(--ink); min-height: 24px; }
+  .seg .tgt.empty { color: #b4b4b9; }
+  .seg .tgt.shimmer {
+    color: transparent; border-radius: 6px;
+    background: linear-gradient(90deg, rgba(0, 113, 227, .06), rgba(0, 113, 227, .18), rgba(0, 113, 227, .06));
+    background-size: 200% 100%; animation: shimmer .9s linear infinite;
+  }
+  .inl {
+    background: rgba(255, 214, 10, .22); border-radius: 3px; padding: 0 2px;
+  }
+  @keyframes shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+
+  /* inspector */
+  .inspector {
+    width: 300px; flex: none; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px;
+    background: rgba(255, 255, 255, .22);
+    border-left: 1px solid rgba(255, 255, 255, .5);
+  }
+  .tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, .05); }
+  .tab {
+    flex: 1; height: 27px; border: 0; border-radius: 8px; background: transparent;
+    font: 500 11.5px/1 var(--font); color: var(--muted);
+    transition: background .2s, box-shadow .2s, color .2s;
+  }
+  .tab.active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
+  .panel { display: flex; flex-direction: column; gap: 10px; animation: fadeUp .35s cubic-bezier(.16, 1, .3, 1) both; }
+  .panel[hidden] { display: none; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .card {
+    padding: 14px; border-radius: 14px;
+    background: rgba(255, 255, 255, .64);
+    border: 1px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 8px 24px rgba(20, 26, 40, .08), inset 0 1px 0 #fff;
+  }
+  .card h4 { margin: 0 0 9px; font: 600 10px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--subtle); }
+  .term { display: flex; align-items: center; gap: 7px; font: 12.5px/1.9 var(--font); }
+  .term .from { color: var(--muted); }
+  .term .arrow { color: #b0b0b5; }
+  .term .to { font-weight: 600; }
+  .term .lock { margin-left: auto; font: 600 8.5px/1 var(--font); letter-spacing: .08em; color: var(--green); }
+  .match { font: 11.5px/1.6 var(--font); color: var(--muted); }
+  .match-bar { height: 4px; border-radius: 999px; background: rgba(0, 0, 0, .07); margin: 7px 0 8px; overflow: hidden; }
+  .match-bar i { display: block; height: 100%; width: 92%; border-radius: inherit; background: linear-gradient(90deg, #34c759, #64d2ff); }
+  .suggest { font: 12.5px/1.75 var(--font); color: #4b4b50; }
+  .mini {
+    height: 27px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .08);
+    background: rgba(255, 255, 255, .7); font: 500 11px/1 var(--font); color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+  }
+
+  /* status */
+  .status {
+    height: 34px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 18px;
+    background: rgba(255, 255, 255, .32); border-top: 1px solid rgba(255, 255, 255, .55);
+    font: 10.5px/1 var(--mono); color: var(--subtle);
+  }
+  .status .ok { display: inline-flex; align-items: center; gap: 6px; color: #3f7a4f; }
+  .status .ok i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(52, 199, 89, .15); }
+
+  /* toast */
+  .toast {
+    position: absolute; left: 50%; bottom: 46px; transform: translate(-50%, 20px) scale(.96);
+    display: flex; align-items: center; gap: 9px; padding: 10px 16px 10px 11px;
+    border-radius: 999px; background: rgba(28, 28, 30, .82); color: #fff;
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .25); font: 500 12.5px/1 var(--font);
+    opacity: 0; pointer-events: none; z-index: 20;
+    transition: opacity .25s, transform .35s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .toast .check {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--green);
+    display: grid; place-items: center; font-size: 11px; color: #fff;
+  }
+
+  /* ------------------------------------------------------------- tasks */
+  .tasks { flex: 0 0 auto; padding: 30px 36px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .tasks-head { display: flex; align-items: flex-end; gap: 16px; }
+  .tasks-head h1 { margin: 0; font: 600 40px/1.05 var(--font); letter-spacing: -.03em; }
+  .tasks-head p { margin: 0 0 5px; font: 15px/1.5 var(--font); color: var(--muted); }
+  .stats { margin-left: auto; display: flex; gap: 10px; }
+  .stat {
+    min-width: 116px; padding: 12px 16px; border-radius: 14px;
+    background: rgba(255, 255, 255, .58); border: 1px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 8px 24px rgba(20, 26, 40, .08), inset 0 1px 0 #fff;
+  }
+  .stat b { display: block; font: 600 22px/1.1 var(--font); letter-spacing: -.02em; }
+  .stat span { font: 11px/1 var(--font); color: var(--subtle); letter-spacing: .04em; }
+  .task-grid { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 196px; gap: 14px; min-height: 0; }
+  .task {
+    position: relative; padding: 18px; border-radius: 18px; display: flex; flex-direction: column; gap: 10px;
+    background: rgba(255, 255, 255, .62); border: 1px solid rgba(255, 255, 255, .85);
+    box-shadow: 0 10px 30px rgba(20, 26, 40, .09), inset 0 1px 0 #fff;
+    transition: transform .25s cubic-bezier(.16, 1, .3, 1), box-shadow .25s;
+    animation: rise .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 60ms + 100ms);
+  }
+  .task:hover { transform: translateY(-3px); box-shadow: 0 18px 44px rgba(20, 26, 40, .15), inset 0 1px 0 #fff; }
+  .activity {
+    flex: 1; min-height: 0; border-radius: 18px; padding: 14px 18px;
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 10px 30px rgba(20, 26, 40, .08), inset 0 1px 0 #fff;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .act-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; }
+  .act-head b { font: 600 11px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--subtle); }
+  .act-head span { font: 10.5px/1 var(--mono); color: #a1a1a6; }
+  .act { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(0, 0, 0, .05); }
+  .act:first-of-type { border-top: 0; }
+  .act i { width: 6px; height: 6px; border-radius: 50%; background: #0a84ff; flex: none; }
+  .act i.green { background: #34c759; }
+  .act i.orange { background: #ff9f0a; }
+  .act div { display: flex; flex-direction: column; gap: 2px; }
+  .act b { font: 500 12.5px/1.3 var(--font); }
+  .act span { font: 11px/1.3 var(--font); color: var(--subtle); }
+  .act .when { margin-left: auto; font: 10.5px/1 var(--mono); color: #a1a1a6; }
+  .task .top { display: flex; align-items: flex-start; gap: 10px; }
+  .task .title { font: 600 16px/1.35 var(--font); letter-spacing: -.01em; }
+  .task .client { margin-top: 3px; font: 12px/1 var(--font); color: var(--subtle); }
+  .task .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ring { width: 46px; height: 46px; position: relative; flex: none; }
+  .ring svg { width: 46px; height: 46px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 3.5; }
+  .ring .bg { stroke: rgba(0, 0, 0, .08); }
+  .ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1s cubic-bezier(.16, 1, .3, 1); }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 600 10px/1 var(--mono); }
+  .task .snippet { font: 12.5px/1.7 var(--font); color: #6f6f75; border-top: 1px solid rgba(0, 0, 0, .06); padding-top: 10px; }
+  .task .checks { display: flex; gap: 10px; font: 10.5px/1 var(--font); color: var(--subtle); }
+  .task .checks b { color: var(--ink); font-weight: 600; }
+  .task .foot { display: flex; align-items: center; margin-top: auto; gap: 10px; }
+  .amount { font: 600 16px/1 var(--font); letter-spacing: -.01em; }
+  .amount small { font: 11px/1 var(--font); color: var(--subtle); }
+  .task .btn { margin-left: auto; height: 30px; font-size: 11.5px; }
+  .task.new {
+    align-items: center; justify-content: center; gap: 8px; color: var(--subtle);
+    background: rgba(255, 255, 255, .3); border: 1px dashed rgba(0, 0, 0, .18); box-shadow: none;
+  }
+  .task.new:hover { background: rgba(255, 255, 255, .5); }
+  .task.new .plus { font: 300 30px/1 var(--font); }
+
+  /* ------------------------------------------------------------- settings */
+  .scrim {
+    position: absolute; inset: 0; z-index: 10;
+    background: rgba(20, 22, 28, .12);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  }
+  .sheet-modal {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 760px; height: 540px; z-index: 11; display: flex; overflow: hidden; border-radius: 22px;
+    background: rgba(255, 255, 255, .62);
+    -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .8);
+    box-shadow: 0 40px 100px rgba(20, 26, 40, .28), inset 0 1px 0 #fff;
+    animation: modalIn .55s cubic-bezier(.16, 1, .3, 1) both;
+  }
+  @keyframes modalIn {
+    from { opacity: 0; transform: translate(-50%, -47%) scale(.96); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  .set-nav { width: 184px; flex: none; padding: 18px 12px; border-right: 1px solid rgba(255, 255, 255, .55); display: flex; flex-direction: column; gap: 3px; }
+  .set-nav b { font: 600 10px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--subtle); padding: 0 10px 10px; }
+  .nav-item {
+    height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px;
+    font: 500 12.5px/1 var(--font); color: var(--muted);
+  }
+  .nav-item.active { background: rgba(255, 255, 255, .8); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .06); }
+  .set-main { flex: 1; padding: 20px 24px; display: flex; flex-direction: column; gap: 13px; }
+  .set-head { display: flex; align-items: center; }
+  .set-head h3 { margin: 0; font: 600 18px/1 var(--font); letter-spacing: -.01em; }
+  .close {
+    margin-left: auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(0, 0, 0, .06); color: var(--muted); font: 400 15px/1 var(--font);
+  }
+  .model-row {
+    display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .8);
+  }
+  .model-row .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(52, 199, 89, .15); }
+  .model-row b { font: 600 12.5px/1 var(--font); }
+  .model-row span { font: 10.5px/1 var(--mono); color: var(--subtle); }
+  .model-row .ok { margin-left: auto; font: 600 9px/1 var(--font); letter-spacing: .08em; color: #3f7a4f; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font: 600 9.5px/1 var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--subtle); }
+  .input {
+    height: 34px; border-radius: 9px; padding: 0 10px; display: flex; align-items: center;
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(0, 0, 0, .07);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .03);
+    font: 12px/1 var(--mono); color: #3c3c40;
+  }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .usage { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .usage div { padding: 9px 11px; border-radius: 10px; background: rgba(255, 255, 255, .45); border: 1px solid rgba(255, 255, 255, .7); }
+  .usage b { display: block; font: 600 16px/1.2 var(--font); }
+  .usage span { font: 9.5px/1 var(--font); color: var(--subtle); letter-spacing: .06em; text-transform: uppercase; }
+  .set-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* ------------------------------------------------------------- done */
+  .done-banner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 13; text-align: center; pointer-events: none;
+    padding: 34px 54px 30px; border-radius: 24px;
+    background: rgba(255, 255, 255, .74);
+    -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 30px 80px rgba(20, 26, 40, .2), inset 0 1px 0 #fff;
+  }
+  .done-ring {
+    width: 92px; height: 92px; margin: 0 auto 18px; border-radius: 50%;
+    background: rgba(255, 255, 255, .75);
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 20px 60px rgba(52, 199, 89, .35), inset 0 1px 0 #fff;
+    display: grid; place-items: center; color: var(--green); font-size: 38px;
+    animation: pop .7s cubic-bezier(.3, 1.5, .5, 1) both;
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+  .done-banner h2 { margin: 0; font: 600 30px/1.2 var(--font); letter-spacing: -.02em; }
+  .done-banner p { margin: 6px 0 0; font: 14px/1.5 var(--font); color: var(--muted); }
+  .confetti { position: absolute; inset: 0; pointer-events: none; z-index: 12; overflow: hidden; }
+  .confetti i {
+    position: absolute; width: 8px; height: 12px; border-radius: 2px; opacity: .9;
+    animation: fall 5.5s cubic-bezier(.2, .7, .4, 1) infinite;
+  }
+  @keyframes fall {
+    from { transform: translateY(-40px) rotate(0deg); opacity: 1; }
+    to { transform: translateY(420px) rotate(540deg); opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .001s !important; transition-duration: .001s !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================================================================ 工作台 -->
+<div class="screen" id="screen-work">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="window" id="work-window">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><div><b>Aura Margin</b><span>Studio</span></div></div>
+      <div class="doc-title"><b>供应商服务协议</b><div class="chip">英文 → 中文</div><div class="chip blue"><i></i>已保存</div></div>
+      <div class="grow"></div>
+      <div class="search">搜索任务、段落、术语 <kbd>⌘K</kbd></div>
+      <div class="icon-btn">◐</div>
+      <div class="avatar"></div>
+    </div>
+
+    <div class="body">
+      <div class="sidebar">
+        <div class="side-head"><b>任务</b><span>04 / 12</span></div>
+        <div class="new-task">＋ 新建任务</div>
+        <div class="job-list">
+          <div class="job active" style="--i:0"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 68%</div></div>
+          <div class="job" style="--i:1"><div class="t"><i></i>M1 报价验收</div><div class="m">内部 · 12 段 · 100%</div></div>
+          <div class="job" style="--i:2"><div class="t"><i></i>产品手册 2027</div><div class="m">李四 · 208 段 · 12%</div></div>
+          <div class="job" style="--i:3"><div class="t"><i></i>保密协议（英译中）</div><div class="m">王五 · 27 段 · 待报价</div></div>
+          <div class="job" style="--i:4"><div class="t"><i></i>年度财报摘要</div><div class="m">赵六 · 96 段 · 待收款</div></div>
+        </div>
+      </div>
+
+      <div class="main">
+        <div class="docbar">
+          <div>
+            <div class="doc-h1">供应商服务协议</div>
+            <div class="doc-sub"><span>305 原文 / 208 译文</span><span>·</span><span>未审 12</span><span>·</span><span>术语锁 6</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn">导入</button>
+            <button class="btn" id="ai-btn">AI 翻译</button>
+            <button class="btn">交稿检查</button>
+            <button class="btn primary">导出</button>
+          </div>
+        </div>
+
+        <div class="progress">
+          <div class="track"><i id="bar"></i></div>
+          <div class="pct" id="pct">0 / 41 · 0%</div>
+        </div>
+
+        <div class="sheet">
+          <div class="sheet-head">
+            <div class="segmented" id="segmented">
+              <span class="pill"></span>
+              <button class="active">对照</button>
+              <button>仅译文</button>
+            </div>
+            <div class="summary">28 / 41 · 68%</div>
+          </div>
+          <div class="pages">
+            <div class="page">
+              <div class="page-label">原文</div>
+              <div class="seg active"><div class="no">01</div><div class="src">SUPPLIER SERVICES AGREEMENT</div></div>
+              <div class="seg"><div class="no">02</div><div class="src">This Supplier Services Agreement (the “Agreement”) is made on 12 March 2026 between Northwind Trading Ltd., Hong Kong (the “Supplier”), and 上海澜图文化传播有限公司, whose registered address is 上海市黄浦区中山东一路 12 号 8 楼 (the “Customer”).</div></div>
+              <div class="seg"><div class="no">03</div><div class="src">1. Scope of Services</div></div>
+              <div class="seg"><div class="no">04</div><div class="src">1.1 The Supplier shall provide translation, proofreading and localization services for the materials listed in Schedule A, in accordance with the specifications agreed in writing by both parties.</div></div>
+              <div class="seg"><div class="no">05</div><div class="src">1.2 The Services include:</div></div>
+            </div>
+            <div class="page">
+              <div class="page-label">译文</div>
+              <div class="seg active"><div class="no">01</div><div class="tgt">供应商服务协议</div></div>
+              <div class="seg"><div class="no">02</div><div class="tgt">本供应商服务协议（以下简称“本协议”）于 <span class="inl">12 March 2026</span> 由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司（注册地址为上海市黄浦区中山东一路 12 号 8 楼，以下简称“客户”）签订。</div></div>
+              <div class="seg"><div class="no">03</div><div class="tgt">1. 服务范围</div></div>
+              <div class="seg"><div class="no">04</div><div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div></div>
+              <div class="seg"><div class="no">05</div><div class="tgt empty">点此输入译文，或让 AI 起草…</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector">
+        <div class="tabs" id="tabs">
+          <button class="tab active" data-tab="terms">术语</button>
+          <button class="tab" data-tab="memory">老底</button>
+          <button class="tab" data-tab="ai">AI</button>
+        </div>
+        <div class="panel" id="panel-terms">
+          <div class="card">
+            <h4>本段命中 · 锁定</h4>
+            <div class="term"><span class="from">Supplier</span><span class="arrow">→</span><span class="to">供应商</span><span class="lock">LOCKED</span></div>
+            <div class="term"><span class="from">Customer</span><span class="arrow">→</span><span class="to">客户</span><span class="lock">LOCKED</span></div>
+            <div class="term"><span class="from">Agreement</span><span class="arrow">→</span><span class="to">本协议</span><span class="lock">LOCKED</span></div>
+          </div>
+          <div class="card">
+            <h4>一致性提示</h4>
+            <div class="suggest">“Supplier” 全文出现 14 次，均译为“供应商”，当前一致。</div>
+          </div>
+        </div>
+        <div class="panel" id="panel-memory" hidden>
+          <div class="card">
+            <h4>老底 · 相似句对</h4>
+            <div class="match">Northwind 框架协议 2025</div>
+            <div class="match-bar"><i></i></div>
+            <div class="match">本协议由 Northwind Trading Ltd. 与客户于 2025 年签订…</div>
+            <div class="suggest" style="margin-top:8px"><button class="mini">查看句对</button></div>
+          </div>
+        </div>
+        <div class="panel" id="panel-ai" hidden>
+          <div class="card">
+            <h4>AI 建议 · 语气</h4>
+            <div class="suggest">这一段是定义条款，建议保留 “(the “Supplier”)” 的括号形式，与后文引用一致。</div>
+            <div class="suggest" style="margin-top:8px"><button class="mini" id="adopt">采纳建议</button></div>
+          </div>
+          <div class="card">
+            <h4>下一步</h4>
+            <div class="suggest">还有 3 段未译。全部译完后可一键交稿检查。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="ok"><i></i>自动保存 · 刚刚</span>
+      <span>deepseek-flash</span>
+      <span>上下文 ±2 段</span>
+      <div class="grow"></div>
+      <span>J / K 切段 · ⌘S 保存 · V 预览</span>
+    </div>
+
+    <div class="toast" id="toast"><span class="check">✓</span><span id="toast-text">已保存</span></div>
+  </div>
+</div>
+
+<!-- ================================================================ 任务 -->
+<div class="screen" id="screen-tasks">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><div><b>Aura Margin</b><span>Studio</span></div></div>
+      <div class="doc-title"><b>任务</b><div class="chip">04 进行中</div></div>
+      <div class="grow"></div>
+      <div class="search">搜索任务、客户 <kbd>⌘K</kbd></div>
+      <div class="avatar"></div>
+    </div>
+    <div class="tasks">
+      <div class="tasks-head">
+        <div>
+          <h1>任务</h1>
+          <p>四个进行中，两个待收款。点任意卡片回到编辑。</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>04</b><span>进行中</span></div>
+          <div class="stat"><b>02</b><span>待收款</span></div>
+          <div class="stat"><b>¥8,420</b><span>本月应收</span></div>
+        </div>
+      </div>
+      <div class="task-grid">
+        <div class="task" style="--i:0">
+          <div class="top"><div style="flex:1"><div class="title">供应商服务协议</div><div class="client">张三 · 英文 → 中文</div>
+          <div class="snippet">“本供应商服务协议（以下简称「本协议」）于 2026 年 3 月 12 日…”</div>
+          <div class="checks"><span>已译 <b>28</b></span><span>未审 <b>12</b></span><span>术语 <b>6</b></span></div></div>
+            <div class="ring" data-pct="68"><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"></circle><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle></svg><b>68%</b></div>
+          </div>
+          <div class="meta"><span class="chip blue"><i></i>翻译中</span><span class="chip">41 段</span><span class="chip" style="color:#b25000">未审 12</span></div>
+          <div class="foot"><div class="amount">¥200.00 <small>报价</small></div><button class="btn primary">继续</button></div>
+        </div>
+        <div class="task" style="--i:1">
+          <div class="top"><div style="flex:1"><div class="title">产品手册 2027</div><div class="client">李四 · 英文 → 中文</div>
+          <div class="snippet">“2.4 安装与验收标准：设备到货后 7 个工作日内完成…”</div>
+          <div class="checks"><span>已译 <b>25</b></span><span>术语 <b>24</b></span></div></div>
+            <div class="ring" data-pct="12"><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"></circle><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle></svg><b>12%</b></div>
+          </div>
+          <div class="meta"><span class="chip blue"><i></i>翻译中</span><span class="chip">208 段</span><span class="chip" style="color:#2c7a45">术语锁 24</span></div>
+          <div class="foot"><div class="amount">¥1,860.00 <small>报价</small></div><button class="btn">打开</button></div>
+        </div>
+        <div class="task" style="--i:2">
+          <div class="top"><div style="flex:1"><div class="title">M1 报价验收</div><div class="client">内部 · 英文 → 中文</div>
+          <div class="snippet">“已交稿 · 验收通过 · 已平账”</div>
+          <div class="checks"><span>已译 <b>12</b></span><span>已审 <b>12</b></span></div></div>
+            <div class="ring" data-pct="100"><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"></circle><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle></svg><b>100%</b></div>
+          </div>
+          <div class="meta"><span class="chip" style="color:#2c7a45"><i></i>已平账</span><span class="chip">12 段</span><span class="chip">已交稿</span></div>
+          <div class="foot"><div class="amount">¥200.00 <small>已收</small></div><button class="btn">查看账本</button></div>
+        </div>
+        <div class="task" style="--i:3">
+          <div class="top"><div style="flex:1"><div class="title">保密协议（英译中）</div><div class="client">王五 · 英文 → 中文</div>
+          <div class="snippet">“尚未导入文件，先报价再开工。”</div>
+          <div class="checks"><span>27 段</span><span>未报价</span></div></div>
+            <div class="ring" data-pct="0"><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"></circle><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle></svg><b>0%</b></div>
+          </div>
+          <div class="meta"><span class="chip" style="color:#b25000"><i></i>待报价</span><span class="chip">27 段</span><span class="chip">未导入</span></div>
+          <div class="foot"><div class="amount">¥ — <small>未报价</small></div><button class="btn">报价</button></div>
+        </div>
+        <div class="task" style="--i:4">
+          <div class="top"><div style="flex:1"><div class="title">年度财报摘要</div><div class="client">赵六 · 中文 → 英文</div>
+          <div class="snippet">“已交稿 3 天 · 账期 30 天”</div>
+          <div class="checks"><span>已译 <b>96</b></span><span>待收款</span></div></div>
+            <div class="ring" data-pct="100"><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"></circle><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.6" stroke-dashoffset="125.6"></circle></svg><b>100%</b></div>
+          </div>
+          <div class="meta"><span class="chip" style="color:#b25000"><i></i>待收款</span><span class="chip">96 段</span><span class="chip">已交稿</span></div>
+          <div class="foot"><div class="amount">¥3,200.00 <small>应收</small></div><button class="btn">记一笔</button></div>
+        </div>
+        <div class="task new" style="--i:5"><div class="plus">＋</div><div style="font-size:12.5px">新建任务 · 拖入文件即可</div></div>
+      </div>
+    </div>
+      <div class="activity">
+        <div class="act-head"><b>最近活动</b><span>TODAY</span></div>
+        <div class="act"><i></i><div><b>供应商服务协议</b><span>AI 译了第 28 段，命中老底 1 条</span></div><span class="when">2 分钟前</span></div>
+        <div class="act"><i class="green"></i><div><b>M1 报价验收</b><span>交稿检查通过，已平账</span></div><span class="when">1 小时前</span></div>
+        <div class="act"><i class="orange"></i><div><b>年度财报摘要</b><span>导出 DOCX，等待客户确认</span></div><span class="when">昨天</span></div>
+      </div>
+      <div class="status"><span class="ok"><i></i>本地优先 · 数据只在你这台机器</span><div class="grow"></div><span>⌘K 搜索 · N 新建</span></div>
+  </div>
+</div>
+
+<!-- ================================================================ 设置 -->
+<div class="screen" id="screen-settings">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><div><b>Aura Margin</b><span>Studio</span></div></div>
+      <div class="doc-title"><b>设置</b><div class="chip">模型</div></div>
+      <div class="grow"></div>
+      <div class="search">搜索设置 <kbd>⌘K</kbd></div>
+      <div class="avatar"></div>
+    </div>
+    <div class="body" style="position:relative">
+      <div style="flex:1"></div>
+      <div class="scrim"></div>
+      <div class="sheet-modal">
+        <div class="set-nav">
+          <b>设置</b>
+          <div class="nav-item active">✦ 模型</div>
+          <div class="nav-item">✎ 提示词</div>
+          <div class="nav-item">✉ 邮箱</div>
+          <div class="nav-item">⇩ 导出</div>
+          <div class="nav-item">⚖ 版本</div>
+          <div class="grow"></div>
+          <div class="nav-item">◔ 快捷键</div>
+        </div>
+        <div class="set-main">
+          <div class="set-head"><h3>模型</h3><div class="close">×</div></div>
+          <div class="model-row"><span class="dot"></span><b>deepseek-flash</b><span>sk-…c8bf</span><span class="ok">已配置 · 正常</span></div>
+          <div class="field"><label>接口地址</label><div class="input">https://api.deepseek.com/v1</div></div>
+          <div class="two">
+            <div class="field"><label>模型名</label><div class="input">deepseek-flash</div></div>
+            <div class="field"><label>思考强度</label><div class="input">跟随供应商默认</div></div>
+          </div>
+          <div class="field"><label>API Key</label><div class="input">•••••••••••••••• c8bf</div></div>
+          <div class="usage">
+            <div><b>128</b><span>本月调用</span></div>
+            <div><b>¥3.20</b><span>估算成本</span></div>
+            <div><b>0.9s</b><span>平均延迟</span></div>
+          </div>
+          <div class="set-foot"><button class="btn">测试连接</button><button class="btn primary">保存</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="status"><span class="ok"><i></i>所有配置只存本地</span><div class="grow"></div><span>Esc 关闭</span></div>
+  </div>
+</div>
+
+<!-- ================================================================ 完成态 -->
+<div class="screen" id="screen-done">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><div class="mark">A</div><div><b>Aura Margin</b><span>Studio</span></div></div>
+      <div class="doc-title"><b>供应商服务协议</b><div class="chip" style="color:#2c7a45"><i></i>已全部译完</div></div>
+      <div class="grow"></div>
+      <div class="search">搜索任务、段落、术语 <kbd>⌘K</kbd></div>
+      <div class="avatar"></div>
+    </div>
+    <div class="body">
+      <div class="sidebar">
+        <div class="side-head"><b>任务</b><span>04 / 12</span></div>
+        <div class="new-task">＋ 新建任务</div>
+        <div class="job-list">
+          <div class="job active"><div class="t"><i></i>供应商服务协议</div><div class="m">张三 · 41 段 · 100%</div></div>
+          <div class="job"><div class="t"><i></i>M1 报价验收</div><div class="m">内部 · 12 段 · 100%</div></div>
+          <div class="job"><div class="t"><i></i>产品手册 2027</div><div class="m">李四 · 208 段 · 12%</div></div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="docbar">
+          <div><div class="doc-h1">供应商服务协议</div><div class="doc-sub"><span>305 原文 / 305 译文</span><span>·</span><span>未审 0</span><span>·</span><span>保真 0 问题</span></div></div>
+          <div class="actions"><button class="btn">交稿检查</button><button class="btn primary">导出交付</button></div>
+        </div>
+        <div class="progress">
+          <div class="track"><i style="width:100%"></i></div>
+          <div class="pct" style="color:#2c7a45">41 / 41 · 100%</div>
+        </div>
+        <div class="sheet">
+          <div class="sheet-head"><div class="segmented"><span class="pill" style="width:64px"></span><button class="active">对照</button><button>仅译文</button></div><div class="summary">41 / 41 · 100%</div></div>
+          <div class="pages">
+            <div class="page">
+              <div class="page-label">原文</div>
+              <div class="seg active"><div class="no">01</div><div class="src">SUPPLIER SERVICES AGREEMENT</div></div>
+              <div class="seg"><div class="no">02</div><div class="src">This Supplier Services Agreement (the “Agreement”) is made on 12 March 2026 between Northwind Trading Ltd., Hong Kong (the “Supplier”), and 上海澜图文化传播有限公司…</div></div>
+              <div class="seg"><div class="no">03</div><div class="src">1. Scope of Services</div></div>
+              <div class="seg"><div class="no">04</div><div class="src">1.1 The Supplier shall provide translation, proofreading and localization services…</div></div>
+            </div>
+            <div class="page">
+              <div class="page-label">译文</div>
+              <div class="seg active"><div class="no">01</div><div class="tgt">供应商服务协议</div></div>
+              <div class="seg"><div class="no">02</div><div class="tgt">本供应商服务协议（以下简称“本协议”）于 2026 年 3 月 12 日由香港 Northwind Trading Ltd.（以下简称“供应商”）与上海澜图文化传播有限公司…</div></div>
+              <div class="seg"><div class="no">03</div><div class="tgt">1. 服务范围</div></div>
+              <div class="seg"><div class="no">04</div><div class="tgt">1.1 供应商应按照双方书面约定的规格，为附件 A 所列材料提供翻译、校对和本地化服务。</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="inspector">
+        <div class="tabs"><button class="tab active">检查</button><button class="tab">术语</button><button class="tab">记录</button></div>
+        <div class="panel">
+          <div class="card"><h4>交稿检查</h4>
+            <div class="term"><span class="to">保真检查</span><span class="lock">0 问题</span></div>
+            <div class="term"><span class="to">术语一致</span><span class="lock">通过</span></div>
+            <div class="term"><span class="to">未译段落</span><span class="lock">0</span></div>
+          </div>
+          <div class="card"><h4>下一步</h4><div class="suggest">导出 DOCX，或直接发回信给客户。</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="status"><span class="ok"><i></i>已完成 · 刚刚</span><div class="grow"></div><span>⌘Z 可撤销最后一处改动</span></div>
+
+    <div class="confetti">
+      <i style="left:22%; top:8%; background:#0a84ff; animation-delay:.1s"></i>
+      <i style="left:34%; top:4%; background:#ff9f0a; animation-delay:.35s"></i>
+      <i style="left:47%; top:6%; background:#34c759; animation-delay:.2s"></i>
+      <i style="left:58%; top:3%; background:#ff375f; animation-delay:.5s"></i>
+      <i style="left:68%; top:7%; background:#bf5af2; animation-delay:.28s"></i>
+      <i style="left:76%; top:5%; background:#64d2ff; animation-delay:.44s"></i>
+    </div>
+    <div class="done-banner">
+      <div class="done-ring">✓</div>
+      <h2>全部译完</h2>
+      <p>41 段 · 0 未译 · 保真检查通过</p>
+    </div>
+    <div class="toast show" style="bottom:64px"><span class="check">✓</span><span>已生成交付包：DOCX + 报价单</span></div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  // 进度条：进场动画 + 数字滚动
+  function animateProgress() {
+    const bar = $("bar"), pct = $("pct");
+    if (!bar) return;
+    requestAnimationFrame(() => { bar.style.width = "68%"; });
+    let value = 0;
+    const target = 28, total = 41;
+    const tick = () => {
+      value += 1;
+      pct.textContent = `${Math.min(value, target)} / ${total} · ${Math.round(Math.min(value, target) / total * 100)}%`;
+      if (value < target) setTimeout(tick, 22);
+    };
+    setTimeout(tick, 120);
+  }
+
+  // 分段控件：白色滑块跟随
+  function initSegmented(box) {
+    const pill = box.querySelector(".pill");
+    const buttons = [...box.querySelectorAll("button")];
+    const move = (btn) => {
+      pill.style.width = btn.offsetWidth + "px";
+      pill.style.transform = `translateX(${btn.offsetLeft - 3}px)`;
+    };
+    buttons.forEach((btn) => btn.addEventListener("click", () => {
+      buttons.forEach((b) => b.classList.toggle("active", b === btn));
+      move(btn);
+    }));
+    requestAnimationFrame(() => move(box.querySelector("button.active")));
+  }
+
+  // 检查器 tab 切换
+  function initTabs() {
+    const tabs = [...document.querySelectorAll("#tabs .tab")];
+    tabs.forEach((tab) => tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.classList.toggle("active", t === tab));
+      document.querySelectorAll(".panel").forEach((panel) => {
+        panel.hidden = panel.id !== "panel-" + tab.dataset.tab;
+      });
+    }));
+  }
+
+  // AI 翻译演示：闪烁 → 填入译文 → 进度 +1 → toast
+  function initAI() {
+    const btn = $("ai-btn");
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      const row = [...document.querySelectorAll(".page .seg")].find((r) => r.querySelector(".tgt.empty"));
+      if (!row) { toast("这一段已经有了"); return; }
+      const target = row.querySelector(".tgt");
+      row.classList.add("active");
+      target.classList.remove("empty");
+      target.classList.add("shimmer");
+      target.textContent = "";
+      btn.disabled = true;
+      setTimeout(() => {
+        target.classList.remove("shimmer");
+        target.textContent = "本协议项下服务包括产品手册的英译中翻译。";
+        btn.disabled = false;
+        toast("AI 译好 · 命中老底 1 条");
+      }, 1100);
+    });
+  }
+
+  function toast(text) {
+    const box = $("toast");
+    if (!box) return;
+    $("toast-text").textContent = text;
+    box.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => box.classList.remove("show"), 2400);
+  }
+
+  // 任务环形进度
+  function animateRings() {
+    document.querySelectorAll(".ring").forEach((ring) => {
+      const pct = Number(ring.dataset.pct || 0);
+      const circle = ring.querySelector(".fg");
+      const len = 2 * Math.PI * 20;
+      circle.style.strokeDasharray = len;
+      circle.style.strokeDashoffset = len;
+      const color = pct === 100 ? "#34c759" : "#0071e3";
+      circle.style.stroke = color;
+      requestAnimationFrame(() => {
+        circle.style.strokeDashoffset = len * (1 - pct / 100);
+      });
+    });
+  }
+
+  // 高光跟随指针
+  function initSpecular() {
+    const win = $("work-window");
+    if (!win) return;
+    win.addEventListener("pointermove", (event) => {
+      const rect = win.getBoundingClientRect();
+      win.style.setProperty("--mx", ((event.clientX - rect.left) / rect.width * 100) + "%");
+      win.style.setProperty("--my", ((event.clientY - rect.top) / rect.height * 100) + "%");
+    });
+  }
+
+  animateProgress();
+  document.querySelectorAll(".segmented").forEach(initSegmented);
+  initTabs();
+  initAI();
+  animateRings();
+  initSpecular();
+  $("adopt")?.addEventListener("click", () => toast("已采纳建议，译文已更新"));
+</script>
+</body>
+</html>

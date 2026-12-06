@@ -1,4 +1,4 @@
-// 原型截图脚本：渲染 aura.html 与 aura-skeuo.html 的三屏
+// 原型截图脚本：渲染 aura.html / aura-skeuo.html / aura-apple.html
 // 用法（需要 puppeteer-core）：
 //   $env:NODE_PATH = "$env:TEMP\aura-ui-check\node_modules"
 //   node design/prototype/shot.cjs
@@ -7,6 +7,12 @@ const path = require("path");
 
 const root = path.resolve(__dirname);
 const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+
+const jobs = [
+  { file: "aura.html", suffix: "", screens: ["work", "tasks", "settings"] },
+  { file: "aura-skeuo.html", suffix: "-skeuo", screens: ["work", "tasks", "settings"] },
+  { file: "aura-apple.html", suffix: "-apple", screens: ["work", "tasks", "settings", "done"] },
+];
 
 (async () => {
   const browser = await puppeteer.launch({
@@ -17,19 +23,14 @@ const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
   const page = await browser.newPage();
   await page.setViewport({ width: 1500, height: 980, deviceScaleFactor: 1.5 });
 
-  const jobs = [
-    { file: "aura.html", suffix: "" },
-    { file: "aura-skeuo.html", suffix: "-skeuo" },
-  ];
   for (const job of jobs) {
     await page.goto("file:///" + path.join(root, job.file).replace(/\\/g, "/"), {
       waitUntil: "networkidle0",
     });
-    for (const id of ["screen-work", "screen-tasks", "screen-settings"]) {
-      const el = await page.$("#" + id);
-      await el.screenshot({
-        path: path.join(root, id.replace("screen-", "") + job.suffix + ".png"),
-      });
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    for (const name of job.screens) {
+      const el = await page.$("#screen-" + name);
+      await el.screenshot({ path: path.join(root, name + job.suffix + ".png") });
     }
   }
   console.log("shots ok");
